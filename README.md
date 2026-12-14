@@ -1,6 +1,6 @@
-# SSAFY 16기 관통 프로젝트 BE
+# 세관비서 Server
 
-SSAFY 16기 관통 프로젝트의 백엔드 서버입니다.
+**세관비서**의 백엔드 서버입니다. (SSAFY 16기 관통 프로젝트)
 
 ## 기술 스택
 
@@ -56,7 +56,7 @@ docker compose -f docker-compose.local.yml --env-file .env up -d
 ## 프로젝트 구조
 
 ```text
-src/main/java/com/ssafy/server
+src/main/java/com/segwanbiseo/server
 ├── domain/                     # 비즈니스 도메인
 │   └── {도메인명}/
 │       ├── controller/

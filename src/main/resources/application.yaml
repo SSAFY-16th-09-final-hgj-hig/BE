@@ -1,6 +1,6 @@
 spring:
   application:
-    name: ssafy-server
+    name: segwanbiseo-server
 
   profiles:
     default: local

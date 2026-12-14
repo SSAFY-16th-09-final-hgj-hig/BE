@@ -1,7 +1,7 @@
 services:
   mysql:
     image: mysql:8.4
-    container_name: ssafy-mysql
+    container_name: segwanbiseo-mysql
     restart: unless-stopped
 
     environment:
