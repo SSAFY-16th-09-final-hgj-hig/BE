@@ -8,7 +8,6 @@ import org.springframework.data.domain.Page;
 /**
  * 페이징 공통 응답. Page 를 그대로 반환하면 불필요한 필드가 많아 필요한 값만 추려서 내려준다.
  */
-@Schema(description = "페이징 응답")
 public record PageResponse<T>(
     @Schema(description = "목록") List<T> content,
     @Schema(description = "현재 페이지 (0부터 시작)", example = "0") int page,
