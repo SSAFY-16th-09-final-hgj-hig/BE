@@ -25,8 +25,8 @@ class HealthControllerTest {
         mockMvc.perform(get("/api/v1/health"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.isSuccess").value(true))
-            .andExpect(jsonPath("$.data.status").value("UP"))
-            .andExpect(jsonPath("$.data.serverTime").exists());
+            .andExpect(jsonPath("$.result.status").value("UP"))
+            .andExpect(jsonPath("$.result.serverTime").exists());
     }
 
     @Test

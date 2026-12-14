@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ssafy.server.global.common.response.ApiResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,46 +33,71 @@ class GlobalExceptionHandlerTest {
     private MockMvc mockMvc;
 
     @Test
+    void 성공_응답에서_result가_null이면_생략된다() throws Exception {
+        mockMvc.perform(get("/test/success"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.isSuccess").value(true))
+            .andExpect(jsonPath("$.code").value("COMMON_200"))
+            .andExpect(jsonPath("$.result").doesNotExist());
+    }
+
+    @Test
     void 비즈니스_예외는_에러코드에_맞는_응답을_반환한다() throws Exception {
         mockMvc.perform(get("/test/general"))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.isSuccess").value(false))
             .andExpect(jsonPath("$.code").value("COMMON_404"))
-            .andExpect(jsonPath("$.message").value("요청한 리소스를 찾을 수 없습니다."));
+            .andExpect(jsonPath("$.message").value("요청한 리소스를 찾을 수 없습니다."))
+            .andExpect(jsonPath("$.result").doesNotExist());
     }
 
     @Test
     void RequestBody_검증_실패는_필드별_에러를_반환한다() throws Exception {
-        mockMvc.perform(post("/test/valid")
+        mockMvc.perform(post("/test/body")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\":\"\"}"))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("COMMON_400"))
-            .andExpect(jsonPath("$.data[0].field").value("name"))
-            .andExpect(jsonPath("$.data[0].message").value("이름은 필수입니다."));
+            .andExpect(jsonPath("$.code").value("COMMON_400_1"))
+            .andExpect(jsonPath("$.result[0].field").value("name"))
+            .andExpect(jsonPath("$.result[0].message").value("이름은 필수입니다."));
+    }
+
+    @Test
+    void 파라미터_검증_실패는_필드별_에러를_반환한다() throws Exception {
+        mockMvc.perform(get("/test/param").param("id", "0"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("COMMON_400_1"))
+            .andExpect(jsonPath("$.result[0].field").value("id"));
     }
 
     @Test
     void 잘못된_JSON은_요청_본문_에러를_반환한다() throws Exception {
-        mockMvc.perform(post("/test/valid")
+        mockMvc.perform(post("/test/body")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{invalid"))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("COMMON_400_1"));
+            .andExpect(jsonPath("$.code").value("COMMON_400_2"));
     }
 
     @Test
     void 필수_파라미터_누락은_파라미터_에러를_반환한다() throws Exception {
         mockMvc.perform(get("/test/param"))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("COMMON_400_2"));
+            .andExpect(jsonPath("$.code").value("COMMON_400_3"));
     }
 
     @Test
     void 파라미터_타입_불일치는_타입_에러를_반환한다() throws Exception {
         mockMvc.perform(get("/test/param").param("id", "abc"))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.code").value("COMMON_400_3"));
+            .andExpect(jsonPath("$.code").value("COMMON_400_4"));
+    }
+
+    @Test
+    void 존재하지_않는_경로는_404를_반환한다() throws Exception {
+        mockMvc.perform(get("/test/not-exists"))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("COMMON_404"));
     }
 
     @Test
@@ -79,6 +105,15 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(post("/test/general"))
             .andExpect(status().isMethodNotAllowed())
             .andExpect(jsonPath("$.code").value("COMMON_405"));
+    }
+
+    @Test
+    void 지원하지_않는_Content_Type은_415를_반환한다() throws Exception {
+        mockMvc.perform(post("/test/body")
+                .contentType(MediaType.TEXT_PLAIN)
+                .content("name"))
+            .andExpect(status().isUnsupportedMediaType())
+            .andExpect(jsonPath("$.code").value("COMMON_415"));
     }
 
     @Test
@@ -91,18 +126,23 @@ class GlobalExceptionHandlerTest {
     @RestController
     static class TestController {
 
+        @GetMapping("/test/success")
+        ApiResponse<Void> success() {
+            return ApiResponse.success();
+        }
+
         @GetMapping("/test/general")
         ApiResponse<Void> general() {
             throw new GeneralException(ErrorCode.RESOURCE_NOT_FOUND);
         }
 
-        @PostMapping("/test/valid")
-        ApiResponse<Void> valid(@Valid @RequestBody TestRequest request) {
+        @PostMapping("/test/body")
+        ApiResponse<Void> body(@Valid @RequestBody TestRequest request) {
             return ApiResponse.success();
         }
 
         @GetMapping("/test/param")
-        ApiResponse<Long> param(@RequestParam Long id) {
+        ApiResponse<Long> param(@RequestParam @Min(1) Long id) {
             return ApiResponse.success(id);
         }
 

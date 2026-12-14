@@ -79,14 +79,14 @@ src/main/java/com/ssafy/server
 
 ## 공통 응답 형식
 
-모든 API는 `ApiResponse<T>`로 감싸서 반환합니다.
+모든 API는 `ApiResponse<T>`로 감싸서 반환합니다. `result`가 `null`이면 응답에서 생략됩니다.
 
 ```json
 {
   "isSuccess": true,
-  "code": "OK",
+  "code": "COMMON_200",
   "message": "요청에 성공했습니다.",
-  "data": { }
+  "result": { }
 }
 ```
 
@@ -95,9 +95,9 @@ src/main/java/com/ssafy/server
 ```json
 {
   "isSuccess": false,
-  "code": "COMMON_400",
+  "code": "COMMON_400_1",
   "message": "입력값이 올바르지 않습니다.",
-  "data": [
+  "result": [
     { "field": "name", "message": "이름은 필수입니다." }
   ]
 }
@@ -108,7 +108,20 @@ src/main/java/com/ssafy/server
 public ApiResponse<MemberResponse> getMember(@PathVariable Long id) {
     return ApiResponse.success(memberService.getMember(id));
 }
+
+@DeleteMapping("/{id}")
+public ApiResponse<Void> deleteMember(@PathVariable Long id) {
+    memberService.delete(id);
+    return ApiResponse.success();
+}
 ```
+
+| 메서드 | 용도 |
+| --- | --- |
+| `ApiResponse.success(result)` | 성공 + 데이터 |
+| `ApiResponse.success(message, result)` | 성공 메시지를 바꿀 때 |
+| `ApiResponse.success()` | 반환 데이터가 없을 때 |
+| `ApiResponse.failure(errorCode)` / `failure(errorCode, result)` | 실패 (보통 핸들러가 생성하므로 직접 쓸 일은 적음) |
 
 ## 예외 처리
 
@@ -135,19 +148,24 @@ throw new GeneralException(MemberErrorCode.MEMBER_NOT_FOUND);
 
 에러 코드는 `{도메인}_{HTTP 상태}` 형식을 쓰고, 같은 상태가 여러 개면 `_1`, `_2`를 붙입니다. (예: `MEMBER_400`, `MEMBER_400_1`)
 
-`GlobalExceptionHandler`가 처리하는 예외:
+`GlobalExceptionHandler`는 `ResponseEntityExceptionHandler`를 상속하므로 Spring MVC 표준 예외가 모두 올바른 HTTP 상태로 처리되고, 본문은 전부 `ApiResponse`로 통일됩니다.
 
 | 예외 | 코드 | 상태 |
 | --- | --- | --- |
 | `GeneralException` | 에러 코드에 정의된 값 | 에러 코드에 정의된 값 |
-| `MethodArgumentNotValidException`, `HandlerMethodValidationException`, `ConstraintViolationException` | `COMMON_400` (+ 필드별 에러 목록) | 400 |
-| `HttpMessageNotReadableException` | `COMMON_400_1` | 400 |
-| `MissingServletRequestParameterException` | `COMMON_400_2` | 400 |
-| `MethodArgumentTypeMismatchException` | `COMMON_400_3` | 400 |
+| `MethodArgumentNotValidException` (`@Valid @RequestBody`) | `COMMON_400_1` (+ 필드별 에러 목록) | 400 |
+| `HandlerMethodValidationException` (`@RequestParam @Min` 등) | `COMMON_400_1` (+ 필드별 에러 목록) | 400 |
+| `ConstraintViolationException` (`@Validated` 클래스) | `COMMON_400_1` (+ 필드별 에러 목록) | 400 |
+| `HttpMessageNotReadableException` (JSON 파싱 실패) | `COMMON_400_2` | 400 |
+| `MissingServletRequestParameterException`, `MissingServletRequestPartException` | `COMMON_400_3` | 400 |
+| `TypeMismatchException` (`MethodArgumentTypeMismatchException`) | `COMMON_400_4` | 400 |
 | `NoResourceFoundException` | `COMMON_404` | 404 |
 | `HttpRequestMethodNotSupportedException` | `COMMON_405` | 405 |
+| `HttpMediaTypeNotAcceptableException` | `COMMON_406` | 406 |
 | `DataIntegrityViolationException` | `COMMON_409` | 409 |
+| `MaxUploadSizeExceededException` | `COMMON_413` | 413 |
 | `HttpMediaTypeNotSupportedException` | `COMMON_415` | 415 |
+| 그 외 Spring MVC 표준 예외 | 상태에 맞는 `COMMON_xxx` | Spring 기본 상태 |
 | 그 외 `Exception` | `COMMON_500` | 500 |
 
 ## 환경별 프로필
