@@ -70,12 +70,50 @@ src/main/java/com/segwanbiseo/server
 └── global/                     # 도메인 공통
     ├── common/
     │   ├── entity/             # BaseTimeEntity, BaseEntity(soft delete)
-    │   └── response/           # ApiResponse
+    │   └── response/           # ApiResponse, PageResponse
     ├── config/                 # SwaggerConfig, JpaAuditingConfig
     ├── exception/              # BaseErrorCode, ErrorCode, GeneralException, GlobalExceptionHandler
     ├── health/                 # 헬스 체크 API
     └── logging/                # RequestTraceFilter (요청별 traceId)
 ```
+
+## 도메인 구현 예시 (게시판)
+
+`domain/board`는 팀원들이 구조를 참고할 수 있도록 만든 **CRUD 예시**입니다. 새 도메인은 이 구조를 복사해서 시작하면 됩니다.
+
+```text
+domain/board
+├── controller/BoardController.java      # 요청/응답만 담당. @Valid 검증 후 서비스 호출, ApiResponse 로 감싸서 반환
+├── service/
+│   ├── BoardService.java                # 서비스 인터페이스
+│   └── BoardServiceImpl.java            # 비즈니스 로직 + 트랜잭션 (@Transactional(readOnly = true) 기본)
+├── repository/BoardRepository.java      # JpaRepository + 쿼리 메서드
+├── entity/Board.java                    # JPA 엔티티. BaseEntity 상속(생성/수정 시각, soft delete)
+├── dto/
+│   ├── request/                         # BoardCreateRequest, BoardUpdateRequest (record + Bean Validation + @Schema)
+│   └── response/                        # BoardIdResponse, BoardDetailResponse, BoardSummaryResponse
+├── mapper/BoardMapper.java              # DTO <-> Entity 변환 (@Component)
+└── exception/BoardErrorCode.java        # 도메인 에러 코드 (BaseErrorCode 구현)
+```
+
+| Method | URL | 설명 |
+| --- | --- | --- |
+| `POST` | `/api/v1/boards` | 게시글 작성 |
+| `GET` | `/api/v1/boards?page=0&size=10` | 목록 조회 (최신순 페이징, `PageResponse`) |
+| `GET` | `/api/v1/boards/{boardId}` | 상세 조회 (조회수 +1) |
+| `PATCH` | `/api/v1/boards/{boardId}` | 수정 (보낸 필드만 변경) |
+| `DELETE` | `/api/v1/boards/{boardId}` | 삭제 (soft delete) |
+
+요청 흐름: `Controller` → `Service` → `Repository` → DB, 응답은 `Entity` → `Mapper` → `Response DTO` → `ApiResponse`
+
+구현 규칙
+
+- **Controller**: 비즈니스 로직을 두지 않습니다. 요청 DTO에 `@Valid`를 붙이고, 반환은 항상 `ApiResponse.success(...)`로 감쌉니다.
+- **Service**: 클래스에 `@Transactional(readOnly = true)`를 두고, 데이터를 바꾸는 메서드에만 `@Transactional`을 붙입니다. 조회 실패는 `GeneralException(도메인ErrorCode)`로 던집니다.
+- **Entity**: setter를 열지 않고 `update()`, `delete()`처럼 의미 있는 메서드로 값을 바꿉니다. 트랜잭션 안에서 바꾸면 더티 체킹으로 UPDATE가 나가므로 `save()`를 다시 호출하지 않습니다. 기본 생성자는 `protected`, 생성은 `@Builder`로 합니다.
+- **DTO**: `record`로 만들고, 요청 DTO에는 Bean Validation, 응답 DTO에는 `@Schema`로 Swagger 설명을 붙입니다. 엔티티를 그대로 응답으로 내보내지 않습니다.
+- **Mapper**: DTO ↔ Entity 변환은 매퍼에 모아 서비스 코드를 짧게 유지합니다.
+- **페이징**: `Page`를 그대로 반환하지 않고 `PageResponse.of(page, mapper::toXxx)`로 변환합니다.
 
 ## 공통 응답 형식
 
