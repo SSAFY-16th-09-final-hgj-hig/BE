@@ -1,0 +1,237 @@
+# 세관비서 Server
+
+**세관비서**의 백엔드 서버입니다. (SSAFY 16기 관통 프로젝트)
+
+## 기술 스택
+
+- Java 21
+- Spring Boot 4.1
+- Spring MVC, Spring Data JPA, Bean Validation
+- MySQL 8.4 (테스트: H2)
+- SpringDoc OpenAPI (Swagger UI)
+- Gradle
+
+## 로컬 실행
+
+### 1. 환경 변수 준비
+
+```bash
+cp .env.example .env
+```
+
+`.env`에서 `DB_PASSWORD`, `DB_ROOT_PASSWORD`를 로컬 환경에 맞게 채웁니다. `.env`는 커밋하지 않습니다.
+
+### 2. MySQL 실행
+
+```bash
+docker compose -f docker-compose.local.yml --env-file .env up -d
+```
+
+### 3. 애플리케이션 실행
+
+```bash
+./gradlew bootRun
+```
+
+기본 프로필은 `local`이며, 루트의 `.env`를 자동으로 읽습니다.
+
+## 테스트
+
+```bash
+./gradlew test
+```
+
+테스트는 `test` 프로필과 H2 인메모리 DB(MySQL 모드)로 실행되므로 MySQL 없이 돌아갑니다.
+
+## API 문서
+
+로컬 서버 실행 후 아래 주소에서 확인할 수 있습니다.
+
+- Swagger UI: `http://localhost:8080/swagger-ui.html`
+- OpenAPI JSON: `http://localhost:8080/v3/api-docs`
+- Health Check: `http://localhost:8080/api/v1/health` (서버 상태), `http://localhost:8080/actuator/health` (DB 연결 포함)
+
+컨트롤러에는 `@Tag`, `@Operation`을 붙여 문서를 작성합니다. JWT가 필요한 API는 Swagger 우측 상단 **Authorize** 버튼에 토큰을 넣어 테스트할 수 있습니다.
+
+## 프로젝트 구조
+
+```text
+src/main/java/com/segwanbiseo/server
+├── domain/                     # 비즈니스 도메인
+│   └── {도메인명}/
+│       ├── controller/
+│       ├── service/
+│       ├── repository/
+│       ├── entity/
+│       ├── dto/
+│       │   ├── request/
+│       │   └── response/
+│       └── exception/          # {Domain}ErrorCode
+└── global/                     # 도메인 공통
+    ├── common/
+    │   ├── entity/             # BaseTimeEntity, BaseEntity(soft delete)
+    │   └── response/           # ApiResponse
+    ├── config/                 # SwaggerConfig, JpaAuditingConfig
+    ├── exception/              # BaseErrorCode, ErrorCode, GeneralException, GlobalExceptionHandler
+    ├── health/                 # 헬스 체크 API
+    └── logging/                # RequestTraceFilter (요청별 traceId)
+```
+
+## 공통 응답 형식
+
+모든 API는 `ApiResponse<T>`로 감싸서 반환합니다. `result`가 `null`이면 응답에서 생략됩니다.
+
+```json
+{
+  "isSuccess": true,
+  "code": "COMMON_200",
+  "message": "요청에 성공했습니다.",
+  "result": { }
+}
+```
+
+실패 응답 예시 (요청 값 검증 실패):
+
+```json
+{
+  "isSuccess": false,
+  "code": "COMMON_400_1",
+  "message": "입력값이 올바르지 않습니다.",
+  "result": [
+    { "field": "name", "message": "이름은 필수입니다." }
+  ]
+}
+```
+
+```java
+@GetMapping("/{id}")
+public ApiResponse<MemberResponse> getMember(@PathVariable Long id) {
+    return ApiResponse.success(memberService.getMember(id));
+}
+
+@DeleteMapping("/{id}")
+public ApiResponse<Void> deleteMember(@PathVariable Long id) {
+    memberService.delete(id);
+    return ApiResponse.success();
+}
+```
+
+| 메서드 | 용도 |
+| --- | --- |
+| `ApiResponse.success(result)` | 성공 + 데이터 |
+| `ApiResponse.success(message, result)` | 성공 메시지를 바꿀 때 |
+| `ApiResponse.success()` | 반환 데이터가 없을 때 |
+| `ApiResponse.failure(errorCode)` / `failure(errorCode, result)` | 실패 (보통 핸들러가 생성하므로 직접 쓸 일은 적음) |
+
+## 예외 처리
+
+비즈니스 예외는 `GeneralException`에 에러 코드를 담아 던지면 `GlobalExceptionHandler`가 공통 응답으로 변환합니다.
+
+- 공통 에러: `global/exception/ErrorCode` (`COMMON_xxx`)
+- 도메인 에러: `domain/{도메인}/exception/{Domain}ErrorCode`에서 `BaseErrorCode`를 구현
+
+```java
+@Getter
+@RequiredArgsConstructor
+public enum MemberErrorCode implements BaseErrorCode {
+    MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "MEMBER_404", "회원을 찾을 수 없습니다."),
+    DUPLICATED_EMAIL(HttpStatus.CONFLICT, "MEMBER_409", "이미 사용 중인 이메일입니다.");
+
+    private final HttpStatus httpStatus;
+    private final String code;
+    private final String message;
+}
+
+// 사용
+throw new GeneralException(MemberErrorCode.MEMBER_NOT_FOUND);
+```
+
+에러 코드는 `{도메인}_{HTTP 상태}` 형식을 쓰고, 같은 상태가 여러 개면 `_1`, `_2`를 붙입니다. (예: `MEMBER_400`, `MEMBER_400_1`)
+
+`GlobalExceptionHandler`는 `ResponseEntityExceptionHandler`를 상속하므로 Spring MVC 표준 예외가 모두 올바른 HTTP 상태로 처리되고, 본문은 전부 `ApiResponse`로 통일됩니다.
+
+| 예외 | 코드 | 상태 |
+| --- | --- | --- |
+| `GeneralException` | 에러 코드에 정의된 값 | 에러 코드에 정의된 값 |
+| `MethodArgumentNotValidException` (`@Valid @RequestBody`) | `COMMON_400_1` (+ 필드별 에러 목록) | 400 |
+| `HandlerMethodValidationException` (`@RequestParam @Min` 등) | `COMMON_400_1` (+ 필드별 에러 목록) | 400 |
+| `ConstraintViolationException` (`@Validated` 클래스) | `COMMON_400_1` (+ 필드별 에러 목록) | 400 |
+| `HttpMessageNotReadableException` (JSON 파싱 실패) | `COMMON_400_2` | 400 |
+| `MissingServletRequestParameterException`, `MissingServletRequestPartException` | `COMMON_400_3` | 400 |
+| `TypeMismatchException` (`MethodArgumentTypeMismatchException`) | `COMMON_400_4` | 400 |
+| `NoResourceFoundException` | `COMMON_404` | 404 |
+| `HttpRequestMethodNotSupportedException` | `COMMON_405` | 405 |
+| `HttpMediaTypeNotAcceptableException` | `COMMON_406` | 406 |
+| `DataIntegrityViolationException` | `COMMON_409` | 409 |
+| `MaxUploadSizeExceededException` | `COMMON_413` | 413 |
+| `HttpMediaTypeNotSupportedException` | `COMMON_415` | 415 |
+| 그 외 Spring MVC 표준 예외 | 상태에 맞는 `COMMON_xxx` | Spring 기본 상태 |
+| 그 외 `Exception` | `COMMON_500` | 500 |
+
+## 환경별 프로필
+
+| 프로필 | 데이터베이스 | JPA DDL |
+| --- | --- | --- |
+| `local` | MySQL (docker compose) | update |
+| `test` | H2 (MySQL 모드) | create-drop |
+| `prod` | MySQL | validate |
+
+운영 환경에서는 `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 주입합니다.
+
+## 협업 규칙
+
+### 브랜치 전략
+
+| 브랜치 | 용도 |
+| --- | --- |
+| `main` | 배포(릴리스) 브랜치 |
+| `develop` | 개발 통합 브랜치. 모든 작업 브랜치는 여기서 분기하고 여기로 PR |
+| `<type>/#<이슈번호>-<작업-설명>` | 작업 브랜치 |
+
+작업 브랜치 이름은 아래 형식을 따릅니다.
+
+```text
+<type>/#<issue-number>-<kebab-case-description>
+```
+
+예: `feat/#12-member-signup`, `fix/#31-login-token-expired`, `chore/#1-initial-setup`
+
+### 커밋 메시지
+
+```text
+<type>: <변경 내용> (#<issue-number>)
+```
+
+예: `feat: 회원가입 API 구현 (#12)`
+
+| type | 의미 |
+| --- | --- |
+| `feat` | 새로운 기능 |
+| `fix` | 버그 수정 |
+| `refactor` | 기능 변경 없는 코드 구조 개선 |
+| `chore` | 빌드, 설정, 의존성 등 기타 작업 |
+| `docs` | 문서 작성·수정 |
+| `test` | 테스트 코드 |
+| `style` | 포맷팅 등 동작에 영향 없는 변경 |
+| `perf` | 성능 개선 |
+| `ci` | CI/CD 설정 |
+| `infra` | 인프라 구성 |
+
+### 작업 흐름
+
+1. 이슈를 생성합니다. (`.github/ISSUE_TEMPLATE`의 템플릿 사용)
+2. `develop`에서 이슈 번호로 작업 브랜치를 만듭니다.
+3. 커밋 메시지에 이슈 번호를 붙여 커밋합니다.
+4. `develop`으로 PR을 올리고, 본문에 `Closes #이슈번호`를 적습니다.
+5. 리뷰 승인 후 머지합니다.
+
+### 작업 단위
+
+- 하나의 이슈와 브랜치는 하나의 명확한 작업을 다룹니다.
+- PR에는 관련 없는 변경을 섞지 않습니다.
+- 기능 동작과 테스트 결과를 PR 본문에 기록합니다.
+
+### 코드 스타일
+
+- `.editorconfig`를 따릅니다. (UTF-8, LF, 들여쓰기 4칸 / yaml·json 2칸)
+- 테스트 메서드 이름은 한글로 동작을 설명합니다. (예: `존재하지_않는_회원을_조회하면_예외가_발생한다`)
