@@ -8,15 +8,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Health", description = "서버 상태 확인 API")
+@Tag(name = "헬스 체크 API", description = "서버 상태 확인 관련 API")
 @RestController
 @RequestMapping("/api/v1/health")
 public class HealthController {
 
-    @Operation(
-        summary = "서버 상태 확인",
-        description = "서버가 요청을 처리할 수 있는지 확인합니다. 인증 없이 호출할 수 있습니다."
-    )
+    @Operation(summary = "서버 상태 확인 API")
     @SecurityRequirements
     @GetMapping
     public ApiResponse<HealthResponse> health() {

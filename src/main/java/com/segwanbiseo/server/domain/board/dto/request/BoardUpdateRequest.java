@@ -6,7 +6,6 @@ import jakarta.validation.constraints.Size;
 /**
  * PATCH 요청: 보낸 필드만 수정한다. (null 인 필드는 변경하지 않음)
  */
-@Schema(description = "게시글 수정 요청 (보낸 필드만 수정)")
 public record BoardUpdateRequest(
 
     @Schema(description = "제목", example = "수정된 제목")

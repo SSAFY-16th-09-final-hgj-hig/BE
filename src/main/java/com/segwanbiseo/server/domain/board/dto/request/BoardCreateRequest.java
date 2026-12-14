@@ -4,7 +4,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-@Schema(description = "게시글 작성 요청")
 public record BoardCreateRequest(
 
     @Schema(description = "제목", example = "첫 게시글입니다")
