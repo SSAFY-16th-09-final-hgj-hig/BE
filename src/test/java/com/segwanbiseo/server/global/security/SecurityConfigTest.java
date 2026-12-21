@@ -1,0 +1,71 @@
+package com.segwanbiseo.server.global.security;
+
+import com.segwanbiseo.server.global.exception.ErrorCode;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@ActiveProfiles("test")
+@SpringBootTest
+@AutoConfigureMockMvc
+class SecurityConfigTest {  // SecurityConfig의 기본 거부(deny by default) 정책 검증
+    // 공개 경로가 아닌 곳에 인증 없이 들어오면 항상 401 + ApiResponse 형식으로 응답
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Test
+    void 인증_없이_보호된_경로에_접근하면_401과_공통_응답_형식을_반환한다() throws Exception {
+        expectUnauthorized(mockMvc.perform(get("/api/v1/boards")));
+    }
+
+    @Test
+    void 인증_없이_POST_요청을_보내면_CSRF_403이_아니라_401을_반환한다() throws Exception {
+        expectUnauthorized(mockMvc.perform(post("/api/v1/boards")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{}")));
+    }
+
+    @Test
+    void 존재하지_않는_경로도_인증_없이는_404가_아니라_401을_반환한다() throws Exception {
+        expectUnauthorized(mockMvc.perform(get("/api/v1/not-exists")));
+    }
+
+    @Test
+    void 공개하지_않은_액추에이터_엔드포인트는_인증_없이_접근할_수_없다() throws Exception {
+        expectUnauthorized(mockMvc.perform(get("/actuator/env")));
+    }
+
+    @Test
+    void 인증_실패_응답에도_요청_추적_ID가_담긴다() throws Exception {
+        mockMvc.perform(get("/api/v1/boards"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().exists("X-Request-Id"));
+    }
+
+    // 401 + ApiResponse 형식 공통 검증
+    private void expectUnauthorized(ResultActions result) throws Exception {
+
+        ErrorCode errorCode = ErrorCode.UNAUTHORIZED;
+
+        result.andExpect(status().is(errorCode.getHttpStatus().value()))
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.isSuccess").value(false))
+            .andExpect(jsonPath("$.code").value(errorCode.getCode()))
+            .andExpect(jsonPath("$.message").value(errorCode.getMessage()))
+            .andExpect(jsonPath("$.result").doesNotExist());
+    }
+
+}

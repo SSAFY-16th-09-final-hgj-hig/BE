@@ -19,7 +19,12 @@
 cp .env.example .env
 ```
 
-`.env`에서 `DB_PASSWORD`, `DB_ROOT_PASSWORD`를 로컬 환경에 맞게 채웁니다. `.env`는 커밋하지 않습니다.
+`.env`에서 아래 값을 로컬 환경에 맞게 채웁니다. `.env`는 커밋하지 않습니다.
+
+- `DB_PASSWORD`, `DB_ROOT_PASSWORD`: 로컬 MySQL 비밀번호
+- `JWT_SECRET`: JWT 서명 키 (Base64, 32바이트 이상). 비어 있으면 서버가 시작되지 않습니다.
+    - Mac: `openssl rand -base64 32`
+    - Windows(cmd): `"C:\Program Files\Git\usr\bin\openssl.exe" rand -base64 32`
 
 ### 2. MySQL 실행
 
@@ -214,7 +219,7 @@ throw new GeneralException(MemberErrorCode.MEMBER_NOT_FOUND);
 | `test` | H2 (MySQL 모드) | create-drop |
 | `prod` | MySQL | validate |
 
-운영 환경에서는 `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`를 주입합니다.
+운영 환경에서는 `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`를 주입합니다.
 
 ## 협업 규칙
 
