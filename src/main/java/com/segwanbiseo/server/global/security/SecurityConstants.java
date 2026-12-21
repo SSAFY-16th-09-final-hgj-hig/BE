@@ -1,0 +1,23 @@
+package com.segwanbiseo.server.global.security;
+
+import java.util.List;
+
+public final class SecurityConstants {
+
+    // 인증 없이 GET으로 열어둘 경로 (actuator는 health 만)
+    public static final List<String> PUBLIC_GET_PATHS = List.of(
+        "/api/v1/health",
+        "/actuator/health"
+    );
+
+    // Swagger 문서 (운영 노출 여부는 SWAGGER_ENABLED로 제어)
+    public static final List<String> SWAGGER_PATHS = List.of(
+        "/v3/api-docs/**",
+        "/swagger-ui/**",
+        "/swagger-ui.html"
+    );
+
+    private SecurityConstants() {  // 상수 전용 클래스라 객체 생성 방지
+    }
+
+}
