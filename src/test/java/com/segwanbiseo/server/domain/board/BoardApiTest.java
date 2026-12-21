@@ -15,9 +15,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+@WithMockUser  // 모든 테스트 메서드를 인증된 사용자(user, ROLE_USER)로 실행하기
 @ActiveProfiles("test")
 @SpringBootTest
 @AutoConfigureMockMvc
