@@ -1,5 +1,6 @@
 package com.segwanbiseo.server.global.security;
 
+import com.segwanbiseo.server.global.security.handler.CustomAccessDeniedHandler;
 import com.segwanbiseo.server.global.security.handler.CustomAuthenticationEntryPoint;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -20,18 +21,20 @@ import static com.segwanbiseo.server.global.security.SecurityConstants.SWAGGER_P
 public class SecurityConfig {
 
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
+    private final CustomAccessDeniedHandler accessDeniedHandler;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
-        http.csrf(AbstractHttpConfigurer::disable)  // JWT를 헤더로 보내는 방식이기에 CSRF 보호 불필요, 세션 쿠키 인증 방식은 비활성
+        http.csrf(AbstractHttpConfigurer::disable)  // JWT를 Authorization 헤더로 보내는 방식이므로 CSRF 보호 불필요
             .formLogin(AbstractHttpConfigurer::disable)  // 기본 /login 페이지 제거
             .httpBasic(AbstractHttpConfigurer::disable)  // Basic 인증 팝업 제거
             .logout(AbstractHttpConfigurer::disable)  // 로그아웃 기능은 직접 구현
             .sessionManagement(session ->
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))  // STATELESS 설정
             .exceptionHandling(exception -> exception
-                .authenticationEntryPoint(authenticationEntryPoint))
+                .authenticationEntryPoint(authenticationEntryPoint)  // 401, 인증 안됨
+                .accessDeniedHandler(accessDeniedHandler))  // 403, 인증은 되었으나 권한이 없음
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.GET, PUBLIC_GET_PATHS.toArray(String[]::new)).permitAll()
                 .requestMatchers(SWAGGER_PATHS.toArray(String[]::new)).permitAll()
