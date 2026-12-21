@@ -1,5 +1,7 @@
 package com.segwanbiseo.server.global.security;
 
+import com.segwanbiseo.server.global.security.handler.CustomAuthenticationEntryPoint;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -12,9 +14,12 @@ import org.springframework.security.web.SecurityFilterChain;
 import static com.segwanbiseo.server.global.security.SecurityConstants.PUBLIC_GET_PATHS;
 import static com.segwanbiseo.server.global.security.SecurityConstants.SWAGGER_PATHS;
 
+@RequiredArgsConstructor
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
+
+    private final CustomAuthenticationEntryPoint authenticationEntryPoint;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -25,6 +30,8 @@ public class SecurityConfig {
             .logout(AbstractHttpConfigurer::disable)  // 로그아웃 기능은 직접 구현
             .sessionManagement(session ->
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))  // STATELESS 설정
+            .exceptionHandling(exception -> exception
+                .authenticationEntryPoint(authenticationEntryPoint))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.GET, PUBLIC_GET_PATHS.toArray(String[]::new)).permitAll()
                 .requestMatchers(SWAGGER_PATHS.toArray(String[]::new)).permitAll()
@@ -32,4 +39,5 @@ public class SecurityConfig {
 
         return http.build();
     }
+
 }
