@@ -1,0 +1,144 @@
+package com.segwanbiseo.server.domain.trip.service;
+
+import com.segwanbiseo.server.domain.item.entity.PurchaseItem;
+import com.segwanbiseo.server.domain.item.repository.PurchaseItemRepository;
+import com.segwanbiseo.server.domain.member.entity.Member;
+import com.segwanbiseo.server.domain.member.repository.MemberRepository;
+import com.segwanbiseo.server.domain.trip.dto.request.TripCreateRequest;
+import com.segwanbiseo.server.domain.trip.dto.request.TripStatusFilter;
+import com.segwanbiseo.server.domain.trip.dto.request.TripUpdateRequest;
+import com.segwanbiseo.server.domain.trip.dto.response.TripDetailResponse;
+import com.segwanbiseo.server.domain.trip.dto.response.TripIdResponse;
+import com.segwanbiseo.server.domain.trip.dto.response.TripSummaryResponse;
+import com.segwanbiseo.server.domain.trip.entity.Trip;
+import com.segwanbiseo.server.domain.trip.entity.TripCountry;
+import com.segwanbiseo.server.domain.trip.exception.TripErrorCode;
+import com.segwanbiseo.server.domain.trip.mapper.TripMapper;
+import com.segwanbiseo.server.domain.trip.repository.TripCountryRepository;
+import com.segwanbiseo.server.domain.trip.repository.TripRepository;
+import com.segwanbiseo.server.global.common.response.PageResponse;
+import com.segwanbiseo.server.global.exception.ErrorCode;
+import com.segwanbiseo.server.global.exception.GeneralException;
+import java.time.LocalDate;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class TripServiceImpl implements TripService {
+
+    private static final Set<String> ISO_COUNTRY_CODES = Set.of(Locale.getISOCountries());
+
+    private final TripRepository tripRepository;
+    private final TripCountryRepository tripCountryRepository;
+    private final PurchaseItemRepository purchaseItemRepository;
+    private final MemberRepository memberRepository;
+    private final TripMapper tripMapper;
+
+    @Override
+    @Transactional
+    public TripIdResponse createTrip(Long memberId, TripCreateRequest request) {
+        validatePeriod(request.departureDate(), request.returnDate());
+        Set<String> countryCodes = validateCountryCodes(request.countryCodes());
+
+        Member member = memberRepository.findById(memberId)
+            .orElseThrow(() -> new GeneralException(ErrorCode.RESOURCE_NOT_FOUND));
+        Trip trip = tripRepository.save(tripMapper.toTrip(member, request));
+        saveCountries(trip, countryCodes);
+
+        return tripMapper.toTripIdResponse(trip);
+    }
+
+    @Override
+    public PageResponse<TripSummaryResponse> getTrips(Long memberId, TripStatusFilter status, int page, int size) {
+        LocalDate today = LocalDate.now();
+        PageRequest pageRequest = PageRequest.of(page, size,
+            Sort.by(Sort.Order.desc("departureDate"), Sort.Order.desc("id")));
+
+        Page<Trip> trips = switch (status) {
+            case ALL -> tripRepository.findAllByMemberIdAndDeletedAtIsNull(memberId, pageRequest);
+            case ONGOING -> tripRepository
+                .findAllByMemberIdAndDeletedAtIsNullAndReturnDateGreaterThanEqual(memberId, today, pageRequest);
+            case PAST -> tripRepository
+                .findAllByMemberIdAndDeletedAtIsNullAndReturnDateLessThan(memberId, today, pageRequest);
+        };
+
+        return PageResponse.of(trips, trip -> tripMapper.toTripSummaryResponse(
+            trip, tripCountryRepository.findAllByTripIdOrderByIdAsc(trip.getId()), today));
+    }
+
+    @Override
+    public TripDetailResponse getTrip(Long memberId, Long tripId) {
+        Trip trip = findMyTrip(memberId, tripId);
+        List<TripCountry> countries = tripCountryRepository.findAllByTripIdOrderByIdAsc(tripId);
+        return tripMapper.toTripDetailResponse(trip, countries, LocalDate.now());
+    }
+
+    @Override
+    @Transactional
+    public TripIdResponse updateTrip(Long memberId, Long tripId, TripUpdateRequest request) {
+        Trip trip = findMyTrip(memberId, tripId);
+        validatePeriod(request.departureDate(), request.returnDate());
+        Set<String> countryCodes = validateCountryCodes(request.countryCodes());
+
+        trip.update(request.title(), request.departureDate(), request.returnDate(), request.memo());
+
+        // 방문 국가는 요청 목록으로 통째로 교체한다
+        tripCountryRepository.deleteAllByTripId(tripId);
+        saveCountries(trip, countryCodes);
+
+        return tripMapper.toTripIdResponse(trip);
+    }
+
+    @Override
+    @Transactional
+    public void deleteTrip(Long memberId, Long tripId) {
+        Trip trip = findMyTrip(memberId, tripId);
+        trip.delete();
+        // 하위 구매 품목도 함께 soft delete (영수증은 영수증 기능 구현 시 연결)
+        purchaseItemRepository.findAllByTripIdAndDeletedAtIsNull(tripId)
+            .forEach(PurchaseItem::delete);
+    }
+
+    private Trip findMyTrip(Long memberId, Long tripId) {
+        return tripRepository.findByIdAndMemberIdAndDeletedAtIsNull(tripId, memberId)
+            .orElseThrow(() -> new GeneralException(TripErrorCode.TRIP_NOT_FOUND));
+    }
+
+    private void validatePeriod(LocalDate departureDate, LocalDate returnDate) {
+        if (returnDate.isBefore(departureDate)) {
+            throw new GeneralException(TripErrorCode.INVALID_TRIP_PERIOD);
+        }
+    }
+
+    /**
+     * ISO 국가 코드인지 확인하고, 중복은 입력 순서를 유지한 채 제거한다.
+     */
+    private Set<String> validateCountryCodes(List<String> countryCodes) {
+        Set<String> uniqueCodes = new LinkedHashSet<>(countryCodes);
+        if (!ISO_COUNTRY_CODES.containsAll(uniqueCodes)) {
+            throw new GeneralException(TripErrorCode.INVALID_COUNTRY_CODE);
+        }
+        return uniqueCodes;
+    }
+
+    private void saveCountries(Trip trip, Set<String> countryCodes) {
+        List<TripCountry> countries = countryCodes.stream()
+            .map(code -> tripMapper.toTripCountry(trip, code, toKoreanCountryName(code)))
+            .toList();
+        tripCountryRepository.saveAll(countries);
+    }
+
+    private String toKoreanCountryName(String countryCode) {
+        return Locale.of("", countryCode).getDisplayCountry(Locale.KOREAN);
+    }
+}

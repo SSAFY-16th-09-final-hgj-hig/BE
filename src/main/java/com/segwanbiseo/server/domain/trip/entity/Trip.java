@@ -56,18 +56,20 @@ public class Trip extends BaseEntity {
         this.memo = memo;
     }
 
+    /**
+     * PUT 요청으로 전체 값을 교체한다. (메모는 null 이면 비운다)
+     */
     public void update(String title, LocalDate departureDate, LocalDate returnDate, String memo) {
-        if (title != null) {
-            this.title = title;
-        }
-        if (departureDate != null) {
-            this.departureDate = departureDate;
-        }
-        if (returnDate != null) {
-            this.returnDate = returnDate;
-        }
-        if (memo != null) {
-            this.memo = memo;
-        }
+        this.title = title;
+        this.departureDate = departureDate;
+        this.returnDate = returnDate;
+        this.memo = memo;
+    }
+
+    /**
+     * 귀국일이 기준일 이후(당일 포함)면 진행 중인 여행
+     */
+    public boolean isOngoingOn(LocalDate date) {
+        return !returnDate.isBefore(date);
     }
 }
