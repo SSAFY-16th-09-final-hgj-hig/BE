@@ -2,36 +2,31 @@ package com.segwanbiseo.server.domain.item.entity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class GroupKeysTest {
 
     @Test
-    @DisplayName("공백·대소문자·전각 문자가 달라도 같은 키가 된다")
-    void normalize() {
+    void 공백_대소문자_전각_문자가_달라도_같은_키가_된다() {
         assertThat(GroupKeys.normalize("Tokyo Banana")).isEqualTo("tokyo banana");
         assertThat(GroupKeys.normalize("  tokyo \t BANANA ")).isEqualTo("tokyo banana");
         assertThat(GroupKeys.normalize("ｔｏｋｙｏ　ｂａｎａｎａ")).isEqualTo("tokyo banana");
     }
 
     @Test
-    @DisplayName("한글은 그대로 두고, 띄어쓰기가 다르면 다른 품목이다")
-    void korean() {
+    void 한글은_그대로_두고_띄어쓰기가_다르면_다른_품목이다() {
         assertThat(GroupKeys.normalize("도쿄 바나나")).isEqualTo("도쿄 바나나");
         assertThat(GroupKeys.normalize("도쿄바나나")).isNotEqualTo(GroupKeys.normalize("도쿄 바나나"));
     }
 
     @Test
-    @DisplayName("빈 값은 null")
-    void blank() {
+    void 빈_값은_null이다() {
         assertThat(GroupKeys.normalize("   ")).isNull();
         assertThat(GroupKeys.normalize(null)).isNull();
     }
 
     @Test
-    @DisplayName("세부 분류는 자기 카테고리에만 속한다")
-    void subcategoryBelongs() {
+    void 세부_분류는_자기_카테고리에만_속한다() {
         assertThat(ItemSubcategory.WINE.belongsTo(ItemCategory.LIQUOR)).isTrue();
         assertThat(ItemSubcategory.WINE.belongsTo(ItemCategory.GENERAL)).isFalse();
         assertThat(ItemSubcategory.HEATED.belongsTo(ItemCategory.TOBACCO)).isTrue();
