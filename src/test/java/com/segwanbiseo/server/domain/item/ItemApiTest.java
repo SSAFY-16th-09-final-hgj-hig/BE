@@ -1,5 +1,6 @@
 package com.segwanbiseo.server.domain.item;
 
+import static com.segwanbiseo.server.global.security.AuthMemberTestSupport.loginAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -94,7 +95,7 @@ class ItemApiTest {
 
         // 본인 수취자는 하나만 만들어진다
         createItem(myTrip, generalItem("자석"));
-        mockMvc.perform(get("/api/v1/recipients").header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/recipients").with(loginAs(me)))
             .andExpect(jsonPath("$.result.length()").value(2));
     }
 
@@ -313,14 +314,14 @@ class ItemApiTest {
             {"recipientId":%d,"itemName":"과자","category":"GENERAL","currency":"JPY","unitPrice":500,"purchaseChannel":"LOCAL"}
             """.formatted(mom.getId()));
 
-        mockMvc.perform(delete("/api/v1/recipients/{recipientId}", mom.getId()).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(delete("/api/v1/recipients/{recipientId}", mom.getId()).with(loginAs(me)))
             .andExpect(status().isConflict());
 
         mockMvc.perform(delete("/api/v1/items/{itemId}", itemId).header(MEMBER_ID_HEADER, me.getId()))
             .andExpect(status().isOk());
         em.flush();
 
-        mockMvc.perform(delete("/api/v1/recipients/{recipientId}", mom.getId()).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(delete("/api/v1/recipients/{recipientId}", mom.getId()).with(loginAs(me)))
             .andExpect(status().isOk());
     }
 
