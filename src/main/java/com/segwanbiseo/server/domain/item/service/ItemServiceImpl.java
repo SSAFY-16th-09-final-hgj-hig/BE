@@ -4,6 +4,7 @@ import com.segwanbiseo.server.domain.item.dto.request.ItemRequest;
 import com.segwanbiseo.server.domain.item.dto.request.ItemSearchCondition;
 import com.segwanbiseo.server.domain.item.dto.response.ItemIdResponse;
 import com.segwanbiseo.server.domain.item.dto.response.ItemResponse;
+import com.segwanbiseo.server.domain.item.entity.ItemAttributes;
 import com.segwanbiseo.server.domain.item.entity.ItemCategory;
 import com.segwanbiseo.server.domain.item.entity.PurchaseItem;
 import com.segwanbiseo.server.domain.item.exception.ItemErrorCode;
@@ -81,7 +82,7 @@ public class ItemServiceImpl implements ItemService {
 
         item.update(recipient, request.itemName().strip(), request.category(), request.currency(),
             request.unitPrice(), request.quantityOrDefault(), request.volumeMl(),
-            request.purchaseChannel(), request.purchaseDate(), request.memo());
+            request.purchaseChannel(), request.purchaseDate(), request.memo(), request.attributes());
 
         return itemMapper.toItemIdResponse(item);
     }
@@ -113,6 +114,25 @@ public class ItemServiceImpl implements ItemService {
         }
         if (VOLUME_REQUIRED_CATEGORIES.contains(request.category()) && request.volumeMl() == null) {
             throw new GeneralException(ItemErrorCode.VOLUME_REQUIRED);
+        }
+        validateAttributes(request.category(), request.attributes());
+    }
+
+    /**
+     * 카테고리에 맞지 않는 속성은 받지 않는다 (잘못 들어가면 다른 카테고리 규칙에 섞여 계산될 수 있다)
+     */
+    private void validateAttributes(ItemCategory category, ItemAttributes attributes) {
+        if (attributes.subcategory() != null && !attributes.subcategory().belongsTo(category)) {
+            throw new GeneralException(ItemErrorCode.SUBCATEGORY_MISMATCH);
+        }
+        if (attributes.alcoholPercent() != null && category != ItemCategory.LIQUOR) {
+            throw new GeneralException(ItemErrorCode.ALCOHOL_ONLY_FOR_LIQUOR);
+        }
+        if (attributes.piecesPerUnit() != null && category != ItemCategory.TOBACCO) {
+            throw new GeneralException(ItemErrorCode.PIECES_ONLY_FOR_TOBACCO);
+        }
+        if (attributes.taxClass() != null && category != ItemCategory.GENERAL) {
+            throw new GeneralException(ItemErrorCode.TAX_CLASS_ONLY_FOR_GENERAL);
         }
     }
 }

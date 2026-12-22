@@ -24,6 +24,7 @@ public class ItemMapper {
             .purchaseChannel(request.purchaseChannel())
             .purchaseDate(request.purchaseDate())
             .memo(request.memo())
+            .attributes(request.attributes())
             .build();
     }
 
@@ -44,6 +45,13 @@ public class ItemMapper {
             .quantity(item.getQuantity())
             .totalPrice(item.getTotalPrice())
             .volumeMl(item.getVolumeMl())
+            .subcategory(item.getSubcategory())
+            .alcoholPercent(item.getAlcoholPercent())
+            .massGram(item.getMassGram())
+            .piecesPerUnit(item.getPiecesPerUnit())
+            .groupKey(item.getGroupKey())
+            .effectiveGroupKey(item.getEffectiveGroupKey())
+            .taxClass(item.getTaxClass())
             .purchaseChannel(item.getPurchaseChannel())
             .purchaseDate(item.getPurchaseDate())
             .memo(item.getMemo())
