@@ -1,5 +1,6 @@
 package com.segwanbiseo.server.domain.auth.service;
 
+import com.segwanbiseo.server.domain.auth.dto.request.LoginRequest;
 import com.segwanbiseo.server.domain.auth.dto.request.SignupRequest;
 import com.segwanbiseo.server.domain.auth.dto.response.EmailAvailabilityResponse;
 import com.segwanbiseo.server.domain.auth.dto.response.TokenResponse;
@@ -9,22 +10,29 @@ import com.segwanbiseo.server.domain.member.entity.Member;
 import com.segwanbiseo.server.domain.member.repository.MemberRepository;
 import com.segwanbiseo.server.global.exception.GeneralException;
 import com.segwanbiseo.server.global.security.jwt.JwtProvider;
-import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
+import java.util.UUID;
 
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class AuthServiceImpl implements AuthService {
 
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
+    private final String dummyPasswordHash;  // 더미 해시로 타이밍 공격 방어
+
+    public AuthServiceImpl(MemberRepository memberRepository, PasswordEncoder passwordEncoder, JwtProvider jwtProvider) {
+        this.memberRepository = memberRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtProvider = jwtProvider;
+        this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());  // 더미 해시 계산을 위해 생성자 직접 구현
+    }
 
     @Override
     public EmailAvailabilityResponse checkEmailAvailability(String email) {
@@ -59,6 +67,26 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 가입 후 바로 로그인 처리
+        return TokenResponse.bearer(jwtProvider.createAccessToken(member.getId(), member.getRole()));
+    }
+
+    @Override
+    public TokenResponse login(LoginRequest request) {
+        Member member = memberRepository.findByEmail(normalizeEmail(request.email()))
+            .filter(found -> found.getPasswordHash() != null)  // 소셜 계정은 비밀번호 없음
+            .orElse(null);
+
+        String hash = (member != null) ? member.getPasswordHash() : dummyPasswordHash;  // 회원이 없어도 BCrypt를 한 번 실행 -> 응답 시간으로 가입 여부를 알아낼 수 없게 방어
+        boolean matched = passwordEncoder.matches(request.password(), hash);
+
+        if (member == null || !matched) {  // 없는 이메일과 틀린 비밀번호 구분 안함
+            throw new GeneralException(AuthErrorCode.INVALID_CREDENTIALS);
+        }
+
+        if (member.isWithdrawn()) {  // 비밀번호가 맞은 사람에게만 탈퇴 상태 전달
+            throw new GeneralException(AuthErrorCode.WITHDRAWN_MEMBER);
+        }
+
         return TokenResponse.bearer(jwtProvider.createAccessToken(member.getId(), member.getRole()));
     }
 

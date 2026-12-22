@@ -1,5 +1,6 @@
 package com.segwanbiseo.server.domain.auth.service;
 
+import com.segwanbiseo.server.domain.auth.dto.request.LoginRequest;
 import com.segwanbiseo.server.domain.auth.dto.request.SignupRequest;
 import com.segwanbiseo.server.domain.auth.dto.response.TokenResponse;
 import com.segwanbiseo.server.domain.auth.exception.AuthErrorCode;
@@ -17,6 +18,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -105,6 +108,62 @@ class AuthServiceImplTest {
 
     private SignupRequest signupRequest(String email) {
         return new SignupRequest(email, "Passw0rd!", "Passw0rd!", "테스터", null, null);
+    }
+
+    @Test
+    void 비밀번호가_맞으면_토큰을_발급한다() {
+        Member member = localMember("{bcrypt}hashed");
+        given(memberRepository.findByEmail("me@test.com")).willReturn(Optional.of(member));
+        given(passwordEncoder.matches("Passw0rd!", "{bcrypt}hashed")).willReturn(true);
+        given(jwtProvider.createAccessToken(any(), eq(Role.ROLE_USER))).willReturn("access-token");
+
+        TokenResponse response = authService.login(new LoginRequest(" Me@Test.com ", "Passw0rd!"));  // 정규화 확인
+
+        assertThat(response.accessToken()).isEqualTo("access-token");
+    }
+
+    @Test
+    void 없는_이메일이어도_비밀번호_검증을_한_번_실행하고_401_예외가_발생한다() {
+        given(memberRepository.findByEmail("none@test.com")).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("none@test.com", "Passw0rd!")))
+            .isInstanceOf(GeneralException.class)
+            .hasFieldOrPropertyWithValue("errorCode", AuthErrorCode.INVALID_CREDENTIALS);
+
+        verify(passwordEncoder).matches(eq("Passw0rd!"), any());  // 타이밍 공격 대비 (더미 해시)
+    }
+
+    @Test
+    void 탈퇴_유예_계정은_비밀번호가_맞으면_403_예외가_발생한다() {
+        Member member = localMember("{bcrypt}hashed");
+        member.withdraw();
+        given(memberRepository.findByEmail("me@test.com")).willReturn(Optional.of(member));
+        given(passwordEncoder.matches("Passw0rd!", "{bcrypt}hashed")).willReturn(true);
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("me@test.com", "Passw0rd!")))
+            .isInstanceOf(GeneralException.class)
+            .hasFieldOrPropertyWithValue("errorCode", AuthErrorCode.WITHDRAWN_MEMBER);
+    }
+
+    @Test
+    void 탈퇴_유예_계정이라도_비밀번호가_틀리면_탈퇴_여부를_알려주지_않는다() {
+        Member member = localMember("{bcrypt}hashed");
+        member.withdraw();
+        given(memberRepository.findByEmail("me@test.com")).willReturn(Optional.of(member));
+        given(passwordEncoder.matches("wrong!123", "{bcrypt}hashed")).willReturn(false);
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("me@test.com", "wrong!123")))
+            .isInstanceOf(GeneralException.class)
+            .hasFieldOrPropertyWithValue("errorCode", AuthErrorCode.INVALID_CREDENTIALS);  // 403이 아니라 401
+    }
+
+    private Member localMember(String passwordHash) {
+        return Member.builder()
+            .email("me@test.com")
+            .passwordHash(passwordHash)
+            .nickname("테스터")
+            .authProvider(AuthProvider.LOCAL)
+            .build();
     }
 
 }

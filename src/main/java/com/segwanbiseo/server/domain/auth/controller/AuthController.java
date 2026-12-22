@@ -1,5 +1,6 @@
 package com.segwanbiseo.server.domain.auth.controller;
 
+import com.segwanbiseo.server.domain.auth.dto.request.LoginRequest;
 import com.segwanbiseo.server.domain.auth.dto.request.SignupRequest;
 import com.segwanbiseo.server.domain.auth.dto.response.EmailAvailabilityResponse;
 import com.segwanbiseo.server.domain.auth.dto.response.TokenResponse;
@@ -50,6 +51,17 @@ public class AuthController {
         SignupRequest request
     ) {
         return ApiResponse.success(authService.signup(request));
+    }
+
+    @Operation(summary = "로그인 API", description = "이메일, 비밀번호가 맞으면 Access Token 반환, 실패 이유는 구분 안함")
+    @PostMapping("/login")
+    public ApiResponse<TokenResponse> login(
+        @Parameter(description = "로그인 요청 JSON")
+        @Valid
+        @RequestBody
+        LoginRequest request
+    ) {
+        return ApiResponse.success(authService.login(request));
     }
 
 }

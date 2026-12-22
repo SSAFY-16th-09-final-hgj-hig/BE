@@ -11,6 +11,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,12 +30,16 @@ class AuthApiTest {
 
     private static final String EMAIL_AVAILABILITY_URL = "/api/v1/auth/email-availability";
     private static final String SIGNUP_URL = "/api/v1/auth/signup";
+    private static final String LOGIN_URL = "/api/v1/auth/login";
 
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     @Test
     void 토큰_없이도_이메일_중복_확인을_할_수_있다() throws Exception {
@@ -137,6 +142,88 @@ class AuthApiTest {
         return """
         {"email": "%s", "password": "%s", "passwordConfirm": "%s", "nickname": "테스터"}
         """.formatted(email, password, passwordConfirm);
+    }
+
+    @Test
+    void 가입한_계정으로_로그인하면_발급된_토큰으로_보호된_API에_접근할_수_있다() throws Exception {
+        saveLocalMember("me@test.com", "Passw0rd!");
+
+        String body = mockMvc.perform(post(LOGIN_URL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(loginJson("me@test.com", "Passw0rd!")))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+
+        String accessToken = JsonPath.read(body, "$.result.accessToken");
+
+        mockMvc.perform(get("/api/v1/boards").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void 없는_이메일과_틀린_비밀번호는_같은_401_응답을_받는다() throws Exception {
+        saveLocalMember("me@test.com", "Passw0rd!");
+
+        String wrongPassword = mockMvc.perform(post(LOGIN_URL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(loginJson("me@test.com", "Wrong!123")))
+            .andExpect(status().isUnauthorized())
+            .andReturn().getResponse().getContentAsString();
+
+        String unknownEmail = mockMvc.perform(post(LOGIN_URL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(loginJson("none@test.com", "Passw0rd!")))
+            .andExpect(status().isUnauthorized())
+            .andReturn().getResponse().getContentAsString();
+
+        assertThat(wrongPassword).isEqualTo(unknownEmail);  // 응답 본문이 모두 같아야 구분 불가
+        assertThat(JsonPath.<String>read(wrongPassword, "$.code")).isEqualTo("AUTH_401");
+    }
+
+    @Test
+    void 탈퇴_유예_계정은_비밀번호가_맞으면_403을_반환한다() throws Exception {
+        Member member = saveLocalMember("withdrawn@test.com", "Passw0rd!");
+        member.withdraw();
+
+        mockMvc.perform(post(LOGIN_URL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(loginJson("withdrawn@test.com", "Passw0rd!")))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("AUTH_403"));
+    }
+
+    @Test
+    void 비밀번호가_없는_소셜_계정은_500이_아니라_401을_반환한다() throws Exception {
+        Member social = Member.builder()
+            .email("social@test.com")
+            .nickname("소셜")
+            .authProvider(AuthProvider.KAKAO)
+            .providerUserId("kakao-1")
+            .build();  // passwordHash 없음
+        entityManager.persist(social);
+
+        mockMvc.perform(post(LOGIN_URL)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(loginJson("social@test.com", "Passw0rd!")))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("AUTH_401"));
+    }
+
+    private Member saveLocalMember(String email, String rawPassword) {  // 진짜 BCrypt 해시로 저장
+        Member member = Member.builder()
+            .email(email)
+            .passwordHash(passwordEncoder.encode(rawPassword))
+            .nickname("테스터")
+            .authProvider(AuthProvider.LOCAL)
+            .build();
+        entityManager.persist(member);
+        return member;
+    }
+
+    private String loginJson(String email, String password) {
+        return """
+        {"email": "%s", "password": "%s"}
+        """.formatted(email, password);
     }
 
 }
