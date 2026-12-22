@@ -4,16 +4,19 @@ import static java.math.BigDecimal.valueOf;
 
 import com.segwanbiseo.server.domain.item.entity.ItemCategory;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.TaxableItem;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AdjustmentType;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AggregationScope;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceLimit;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceRule;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceUnit;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Comparison;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeclarationScenario;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeductionOrder;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Disposition;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.ItemSelector;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RoundingRule;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxAdjustment;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxStep;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxationMode;
 import java.math.BigDecimal;
@@ -64,6 +67,29 @@ final class Fixtures {
                 "EDUCATION_TAX"));
     }
 
+    /**
+     * 한국형 조정
+     * - 자진신고: 간이세율·관세 합계의 30% 감면, 상한 20만 원
+     * - 미신고: 조정 전 전체 세액의 40% 가산
+     */
+    static List<TaxAdjustment> krAdjustments() {
+        return List.of(
+            new TaxAdjustment("SELF_REPORT_REDUCTION", 10, Set.of(DeclarationScenario.SELF_REPORTED),
+                AdjustmentType.REDUCTION, List.of("SIMPLE", "CUSTOMS"), new BigDecimal("0.30"), valueOf(200_000), null),
+            new TaxAdjustment("UNDECLARED_PENALTY", 20, Set.of(DeclarationScenario.UNDECLARED),
+                AdjustmentType.SURCHARGE, List.of(TaxAdjustment.TOTAL), new BigDecimal("0.40"), null, null));
+    }
+
+    /**
+     * 한국형 정책 (기본 한도 + 세금 단계 + 조정)
+     *
+     * @param roundingScale 0 = 1원 단위 절사, -1 = 10원 단위 절사
+     */
+    static PolicySnapshot kr(DeductionOrder deductionOrder, int roundingScale) {
+        return new PolicySnapshot("KR", Set.of("KR"), "USD", "KRW", new RoundingRule(roundingScale, RoundingMode.DOWN),
+            deductionOrder, List.of(krGeneral(Comparison.LTE)), krSteps(), krAdjustments());
+    }
+
     static PolicySnapshot policy(List<TaxStep> steps, AllowanceRule... rules) {
         return new PolicySnapshot("KR", Set.of("KR"), "USD", "KRW", new RoundingRule(0, RoundingMode.DOWN),
             DeductionOrder.HIGHEST_RATE_FIRST, List.of(rules), steps, List.of());
@@ -74,7 +100,7 @@ final class Fixtures {
     }
 
     static PolicySnapshot kr() {
-        return policy(krSteps(), krGeneral(Comparison.LTE));
+        return kr(DeductionOrder.HIGHEST_RATE_FIRST, 0);
     }
 
     static ItemBuilder item(long id, ItemCategory category) {

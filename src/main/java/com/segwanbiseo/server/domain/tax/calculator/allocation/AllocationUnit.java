@@ -22,6 +22,7 @@ public final class AllocationUnit {
     private BigDecimal pool = BigDecimal.ONE;
     private BigDecimal exempt = BigDecimal.ZERO;
     private BigDecimal taxable = BigDecimal.ZERO;
+    private BigDecimal standaloneTax = BigDecimal.ZERO;
 
     public AllocationUnit(int lineIndex, int unitIndex, TaxableItem item) {
         this.lineIndex = lineIndex;
@@ -76,6 +77,24 @@ public final class AllocationUnit {
 
     public List<String> exemptedByRules() {
         return exemptedByRules;
+    }
+
+    /**
+     * 이 물품 1개가 공제 없이 전부 과세될 때의 세금 (공제 배분 순서의 기준)
+     */
+    public BigDecimal standaloneTax() {
+        return standaloneTax;
+    }
+
+    public void assignStandaloneTax(BigDecimal tax) {
+        this.standaloneTax = tax;
+    }
+
+    /**
+     * 실효 세율 = 혼자 과세될 때의 세금 / 금액. 같은 공제 금액으로 줄일 수 있는 세금의 크기다.
+     */
+    public BigDecimal effectiveRate() {
+        return taxValue.signum() == 0 ? BigDecimal.ZERO : Decimals.div(standaloneTax, taxValue);
     }
 
     /**
