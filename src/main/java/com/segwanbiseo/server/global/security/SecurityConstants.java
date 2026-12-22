@@ -7,7 +7,8 @@ public final class SecurityConstants {
     // 인증 없이 GET으로 열어둘 경로 (actuator는 health 만)
     public static final List<String> PUBLIC_GET_PATHS = List.of(
         "/api/v1/health",
-        "/actuator/health"
+        "/actuator/health",
+        "/api/v1/auth/email-availability"
     );
 
     // Swagger 문서 (운영 노출 여부는 SWAGGER_ENABLED로 제어)
