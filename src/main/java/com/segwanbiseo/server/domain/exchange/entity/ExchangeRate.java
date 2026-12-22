@@ -7,7 +7,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
@@ -26,10 +25,9 @@ import lombok.NoArgsConstructor;
 @Entity
 @Table(
     name = "exchange_rate",
+    // 조회(출처·통화쌍·valid_from 이하 최신)도 이 유니크 인덱스를 그대로 쓴다
     uniqueConstraints = @UniqueConstraint(name = "uk_exchange_rate_source_pair_valid",
-        columnNames = {"source", "base_currency", "quote_currency", "valid_from"}),
-    indexes = @Index(name = "idx_exchange_rate_lookup",
-        columnList = "source, base_currency, quote_currency, valid_from")
+        columnNames = {"source", "base_currency", "quote_currency", "valid_from"})
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ExchangeRate {
