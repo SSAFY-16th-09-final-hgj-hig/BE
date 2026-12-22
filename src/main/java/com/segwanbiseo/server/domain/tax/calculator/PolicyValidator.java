@@ -25,6 +25,12 @@ import java.util.Set;
  */
 class PolicyValidator {
 
+    private final EngineCapabilities capabilities;
+
+    PolicyValidator(EngineCapabilities capabilities) {
+        this.capabilities = capabilities;
+    }
+
     void validate(CalculationRequest request) {
         List<String> errors = new ArrayList<>();
         PolicySnapshot policy = request.policy();
@@ -52,6 +58,8 @@ class PolicyValidator {
         require(errors, rule.scope() != null && rule.comparison() != null && rule.mode() != null
             && rule.onExcess() != null && rule.onIneligible() != null, name + ": 필수 속성이 없습니다.");
         require(errors, !rule.limits().isEmpty(), name + ": 한도가 없습니다.");
+        require(errors, rule.mode() == null || capabilities.modes().contains(rule.mode()),
+            name + ": 지원하지 않는 과세 방식 " + rule.mode());
         require(errors, rule.mode() != TaxationMode.EXCESS_ONLY || rule.limits().size() == 1,
             name + ": 초과분 과세는 한도가 하나여야 합니다.");
         for (AllowanceLimit limit : rule.limits()) {
@@ -66,7 +74,8 @@ class PolicyValidator {
             }
         }
         for (RuleCondition condition : rule.conditions()) {
-            require(errors, condition.type() != null, name + ": 조건 종류가 없습니다.");
+            require(errors, condition.type() != null && capabilities.conditions().contains(condition.type()),
+                name + ": 지원하지 않는 조건 " + condition.type());
         }
     }
 
@@ -84,6 +93,7 @@ class PolicyValidator {
             if (step.type() == null) {
                 continue;
             }
+            require(errors, capabilities.stepTypes().contains(step.type()), name + ": 지원하지 않는 계산 방식 " + step.type());
             switch (step.type()) {
                 case RATE -> require(errors, step.rate() != null, name + ": 세율이 없습니다.");
                 case TIERED -> validateTiers(step.tiers(), name, errors);
@@ -119,6 +129,8 @@ class PolicyValidator {
         require(errors, adjustment.type() != null, name + ": 조정 방식이 없습니다.");
         require(errors, !adjustment.scenarios().isEmpty(), name + ": 적용 신고 상황이 없습니다.");
         if (adjustment.type() != null) {
+            require(errors, capabilities.adjustmentTypes().contains(adjustment.type()),
+                name + ": 지원하지 않는 조정 방식 " + adjustment.type());
             switch (adjustment.type()) {
                 case REDUCTION, SURCHARGE -> require(errors, adjustment.rate() != null, name + ": 비율이 없습니다.");
                 case WAIVE_BELOW -> require(errors, adjustment.threshold() != null, name + ": 기준 금액이 없습니다.");

@@ -1,0 +1,23 @@
+package com.segwanbiseo.server.domain.tax.calculator.allowance;
+
+import com.segwanbiseo.server.domain.tax.calculator.allocation.AllocationUnit;
+import com.segwanbiseo.server.domain.tax.calculator.allocation.LimitMeasure;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceRule;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * 한도를 넘은 집계 단위 하나를 처리할 때 전략에 넘기는 정보
+ *
+ * @param rule           규칙
+ * @param bucketUnits    한도를 넘은 집계 단위의 물품 (측정 가능한 물품만)
+ * @param limits         기준 단위로 바꾼 한도
+ * @param deductionOrder 공제 배분 순서
+ */
+public record ExceedContext(
+    AllowanceRule rule,
+    List<AllocationUnit> bucketUnits,
+    List<LimitMeasure> limits,
+    Comparator<AllocationUnit> deductionOrder
+) {
+}

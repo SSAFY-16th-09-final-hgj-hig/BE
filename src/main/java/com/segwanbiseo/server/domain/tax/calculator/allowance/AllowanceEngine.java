@@ -1,0 +1,175 @@
+package com.segwanbiseo.server.domain.tax.calculator.allowance;
+
+import com.segwanbiseo.server.domain.tax.calculator.allocation.AllocationUnit;
+import com.segwanbiseo.server.domain.tax.calculator.allocation.LimitMeasure;
+import com.segwanbiseo.server.domain.tax.calculator.allocation.MatchResult;
+import com.segwanbiseo.server.domain.tax.calculator.allocation.SelectorMatcher;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AggregationScope;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceRule;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Disposition;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxationMode;
+import com.segwanbiseo.server.domain.tax.calculator.dto.result.BucketUsage;
+import com.segwanbiseo.server.domain.tax.calculator.dto.result.LimitUsage;
+import com.segwanbiseo.server.domain.tax.calculator.dto.result.RuleEvaluation;
+import com.segwanbiseo.server.domain.tax.calculator.dto.result.RuleStatus;
+import com.segwanbiseo.server.domain.tax.calculator.support.Decimals;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 한도 규칙을 순서대로 적용해 물품마다 면세 몫과 과세 몫을 정한다 (FN-21).
+ *
+ * 규칙 하나의 처리 순서
+ * 1. 아직 정해지지 않은 몫이 있는 물품 중 선택자에 해당하는 물품을 고른다.
+ * 2. 측정할 수 없는 물품(예: 용량 미입력)은 면세하지 않고 onExcess 로 넘기며, 판정 불가로 표시한다.
+ * 3. 집계 범위별로 사용량을 합해 모든 한도 이내면 전부 면세, 아니면 과세 방식 전략에 맡긴다.
+ * 4. 면세되지 않은 몫은 onExcess 에 따라 과세하거나 다음 규칙으로 넘긴다.
+ * 모든 규칙을 적용한 뒤에도 남은 몫은 과세한다 (해당하는 면세 규칙이 없는 물품).
+ */
+public class AllowanceEngine {
+
+    private static final String ALL_BUCKET = "ALL";
+
+    private final Map<TaxationMode, ExceedStrategy> strategies = new EnumMap<>(TaxationMode.class);
+
+    public AllowanceEngine(List<ExceedStrategy> strategies) {
+        strategies.forEach(strategy -> this.strategies.put(strategy.mode(), strategy));
+    }
+
+    public Set<TaxationMode> supportedModes() {
+        return strategies.keySet();
+    }
+
+    public List<RuleEvaluation> evaluate(PolicySnapshot policy, List<AllocationUnit> units,
+                                         Comparator<AllocationUnit> deductionOrder) {
+        List<RuleEvaluation> evaluations = policy.allowanceRules().stream()
+            .sorted(Comparator.comparingInt(AllowanceRule::order).thenComparing(AllowanceRule::code))
+            .map(rule -> evaluateRule(rule, units, deductionOrder))
+            .toList();
+        units.stream().filter(AllocationUnit::inPool).forEach(AllocationUnit::taxRemaining);
+        return evaluations;
+    }
+
+    private RuleEvaluation evaluateRule(AllowanceRule rule, List<AllocationUnit> units,
+                                        Comparator<AllocationUnit> deductionOrder) {
+        Set<String> missing = new LinkedHashSet<>();
+        List<LimitMeasure> limits = rule.limits().stream().map(LimitMeasure::of).toList();
+
+        List<AllocationUnit> matched = new ArrayList<>();
+        for (AllocationUnit unit : units) {
+            if (!unit.inPool()) {
+                continue;
+            }
+            MatchResult match = SelectorMatcher.match(rule.selector(), unit.item());
+            if (match == MatchResult.MATCH) {
+                matched.add(unit);
+            } else if (match == MatchResult.UNKNOWN) {
+                missing.add(SelectorMatcher.MISSING_ALCOHOL_PERCENT);
+            }
+        }
+        if (matched.isEmpty()) {
+            List<BucketUsage> buckets = isWholeScope(rule.scope())
+                ? List.of(usage(ALL_BUCKET, List.of(), limits, rule)) : List.of();
+            return evaluation(rule, RuleStatus.NO_ITEMS, missing, buckets);
+        }
+
+        List<AllocationUnit> measurable = new ArrayList<>();
+        for (AllocationUnit unit : matched) {
+            String missingInput = limits.stream()
+                .filter(limit -> limit.measureOne(unit) == null)
+                .map(limit -> limit.missingInput(unit))
+                .findFirst()
+                .orElse(null);
+            if (missingInput == null) {
+                measurable.add(unit);
+            } else {
+                missing.add(missingInput);
+                dispose(unit, rule.onExcess());
+            }
+        }
+
+        Map<String, List<AllocationUnit>> buckets = bucket(measurable, rule.scope());
+        if (buckets.isEmpty() && isWholeScope(rule.scope())) {
+            buckets.put(ALL_BUCKET, List.of());
+        }
+        List<BucketUsage> usages = new ArrayList<>();
+        boolean exceeded = false;
+        ExceedStrategy strategy = strategies.get(rule.mode());
+        for (Map.Entry<String, List<AllocationUnit>> bucket : buckets.entrySet()) {
+            BucketUsage usage = usage(bucket.getKey(), bucket.getValue(), limits, rule);
+            usages.add(usage);
+            if (!usage.exceeded()) {
+                bucket.getValue().forEach(unit -> unit.exemptAll(rule.code()));
+                continue;
+            }
+            exceeded = true;
+            strategy.apply(new ExceedContext(rule, bucket.getValue(), limits, deductionOrder));
+            bucket.getValue().stream().filter(AllocationUnit::inPool)
+                .forEach(unit -> dispose(unit, rule.onExcess()));
+        }
+        return evaluation(rule, exceeded ? RuleStatus.EXCEEDED : RuleStatus.WITHIN, missing, usages);
+    }
+
+    /**
+     * 부족한 입력이 있으면 판정 불가. 이때 assumedStatus 에 입력 없이 계산한 결과를 남긴다.
+     */
+    private RuleEvaluation evaluation(AllowanceRule rule, RuleStatus computed, Set<String> missing,
+                                      List<BucketUsage> buckets) {
+        RuleStatus status = missing.isEmpty() ? computed : RuleStatus.INDETERMINATE;
+        return new RuleEvaluation(rule.code(), status, computed, Set.copyOf(missing), List.copyOf(buckets), false);
+    }
+
+    private Map<String, List<AllocationUnit>> bucket(List<AllocationUnit> units, AggregationScope scope) {
+        Map<String, List<AllocationUnit>> buckets = new LinkedHashMap<>();
+        for (AllocationUnit unit : units) {
+            String key = switch (scope) {
+                case UNIT -> unit.key();
+                case LINE -> "item:" + unit.item().itemId();
+                case ITEM_GROUP -> unit.item().groupKey() == null
+                    ? "item:" + unit.item().itemId() : "group:" + unit.item().groupKey();
+                case SELECTOR, ALL -> ALL_BUCKET;
+            };
+            buckets.computeIfAbsent(key, ignored -> new ArrayList<>()).add(unit);
+        }
+        return buckets;
+    }
+
+    private BucketUsage usage(String key, List<AllocationUnit> units, List<LimitMeasure> limits,
+                              AllowanceRule rule) {
+        List<LimitUsage> usages = new ArrayList<>();
+        boolean exceeded = false;
+        for (LimitMeasure limit : limits) {
+            BigDecimal used = BigDecimal.ZERO;
+            for (AllocationUnit unit : units) {
+                used = used.add(limit.measureOne(unit).multiply(unit.pool()));
+            }
+            boolean over = !rule.comparison().within(used, limit.base());
+            exceeded |= over;
+            BigDecimal remaining = Decimals.max(limit.base().subtract(used), BigDecimal.ZERO);
+            BigDecimal rate = limit.base().signum() == 0 ? null
+                : used.divide(limit.base(), 4, RoundingMode.HALF_UP);
+            usages.add(new LimitUsage(limit.limit().unit(), limit.limit().dimension(), limit.base(),
+                Decimals.report(used), Decimals.report(remaining), rate, over));
+        }
+        return new BucketUsage(key, usages, exceeded);
+    }
+
+    private static boolean isWholeScope(AggregationScope scope) {
+        return scope == AggregationScope.SELECTOR || scope == AggregationScope.ALL;
+    }
+
+    private static void dispose(AllocationUnit unit, Disposition disposition) {
+        if (disposition == Disposition.TAXABLE) {
+            unit.taxRemaining();
+        }
+    }
+}

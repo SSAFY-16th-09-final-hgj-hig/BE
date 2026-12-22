@@ -36,7 +36,7 @@ class PolicyValidatorTest {
 
     private static final long SELF = 1L;
 
-    private final PolicyValidator validator = new PolicyValidator();
+    private final PolicyValidator validator = new PolicyValidator(EngineCapabilities.all());
 
     private static AllowanceRule general(TaxationMode mode, AllowanceLimit... limits) {
         return new AllowanceRule("GENERAL", 10, ItemSelector.all(), List.of(limits), AggregationScope.SELECTOR,
