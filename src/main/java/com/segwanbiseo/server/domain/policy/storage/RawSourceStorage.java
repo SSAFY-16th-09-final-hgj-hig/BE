@@ -9,6 +9,12 @@ import java.util.Optional;
 public interface RawSourceStorage {
 
     /**
+     * 보관할 수 있는 원본 최대 크기 (10 MiB). 공식 사이트 HTML·PDF·CSV 는 보통 수십 KB ~ 수 MB 다.
+     * DB 구현은 이 크기에 맞춰 MySQL MEDIUMBLOB(최대 16 MiB) 컬럼을 쓴다.
+     */
+    int MAX_CONTENT_BYTES = 10 * 1024 * 1024;
+
+    /**
      * 내용을 저장하고 다시 읽을 때 쓸 키를 돌려준다
      */
     String save(byte[] content);
