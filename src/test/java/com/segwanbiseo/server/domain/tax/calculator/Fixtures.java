@@ -34,7 +34,7 @@ import java.util.Set;
  * 계산기 테스트용 정책·품목. 정책 숫자는 엔진 동작을 보이기 위한 테스트 데이터이며 공식 정책이 아니다
  * (공식 정책은 #24 시드에서 출처와 함께 관리한다).
  */
-final class Fixtures {
+public final class Fixtures {
 
     static final long SELF = 10L;
     static final BigDecimal KRW_PER_USD = valueOf(1400);
@@ -126,7 +126,7 @@ final class Fixtures {
     /**
      * 한국형 전체: 주류·담배 별도 한도(초과분은 바로 과세) + 기본 한도
      */
-    static PolicySnapshot krFull() {
+    public static PolicySnapshot krFull() {
         return new PolicySnapshot("KR", Set.of("KR"), "USD", "KRW", new RoundingRule(0, RoundingMode.DOWN),
             DeductionOrder.HIGHEST_RATE_FIRST, List.of(krLiquor(Disposition.TAXABLE), krTobacco(),
             krGeneral(Comparison.LTE)), krSteps(), krAdjustments());
@@ -168,7 +168,7 @@ final class Fixtures {
             DeductionOrder.HIGHEST_RATE_FIRST, List.of(small, liquor, general), steps, List.of());
     }
 
-    static PolicySnapshot jp() {
+    public static PolicySnapshot jp() {
         return jp(Comparison.LTE);
     }
 
