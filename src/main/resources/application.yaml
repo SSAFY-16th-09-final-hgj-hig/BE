@@ -52,5 +52,5 @@ rag:
     overlap-tokens: 60
   search:
     top-k: 5
-    similarity-threshold: 0.3
+    similarity-threshold: 0.6  # gemini-embedding-2 측정값 기준. 모델마다 점수 분포가 달라 바꾸면 ragEval 로 다시 정한다
     stale-after-months: 6
