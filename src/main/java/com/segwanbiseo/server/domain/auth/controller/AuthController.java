@@ -79,6 +79,22 @@ public class AuthController {
         return withTokenCookies(authService.reissue(refreshToken));
     }
 
+    @Operation(summary = "로그아웃 API", description = "Refresh Token을 폐기하고 두 토큰 쿠키를 삭제, 이미 로그아웃된 상태여도 성공으로 응답")
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(
+        @Parameter(hidden = true)  // 브라우저가 자동으로 보내는 값
+        @CookieValue(name = AuthCookieFactory.REFRESH_TOKEN_COOKIE, required = false)
+        String refreshToken
+    ) {
+        authService.logout(refreshToken);
+
+        return ResponseEntity.ok()
+            .header(HttpHeaders.SET_COOKIE,
+                authCookieFactory.expireAccessTokenCookie().toString(),
+                authCookieFactory.expireRefreshTokenCookie().toString())
+            .body(ApiResponse.success());
+    }
+
     private ResponseEntity<ApiResponse<Void>> withTokenCookies(AuthTokens tokens) {  // 토큰은 쿠키로만 전달, 본문에는 미포함
         return ResponseEntity.ok()
             .header(HttpHeaders.SET_COOKIE,

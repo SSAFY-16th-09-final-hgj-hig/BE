@@ -11,4 +11,5 @@ public interface AuthService {
     AuthTokens signup(SignupRequest request);
     AuthTokens login(LoginRequest request);
     AuthTokens reissue(String refreshToken);
+    void logout(String refreshToken);
 }

@@ -109,6 +109,12 @@ public class AuthServiceImpl implements AuthService {
         return issueTokens(member);  // 두 토큰 모두 새로 발급
     }
 
+    @Override
+    @Transactional  // Refresh Token 폐기
+    public void logout(String refreshToken) {
+        refreshTokenService.revoke(refreshToken);
+    }
+
     private AuthTokens issueTokens(Member member) {
         String accessToken = jwtProvider.createAccessToken(member.getId(), member.getRole());
         String refreshToken = refreshTokenService.issue(member);

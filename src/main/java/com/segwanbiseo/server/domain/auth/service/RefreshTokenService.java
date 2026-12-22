@@ -68,4 +68,14 @@ public class RefreshTokenService {
         return member;
     }
 
+    @Transactional
+    public void revoke(String token) {  // 로그아웃 (해당 기기의 토큰만 폐기)
+        if (token == null) {
+            return;
+        }
+
+        refreshTokenRepository.findByTokenHash(refreshTokenGenerator.hash(token))
+            .ifPresent(RefreshToken::revoke);  // 더티 체킹으로 UPDATE, 이미 폐기되었거나 없는 토큰이어도 오류 발생 안함
+    }
+
 }

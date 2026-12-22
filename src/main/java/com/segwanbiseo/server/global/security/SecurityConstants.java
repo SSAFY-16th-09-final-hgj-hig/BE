@@ -15,7 +15,8 @@ public final class SecurityConstants {
     public static final List<String> PUBLIC_POST_PATHS = List.of(
         "/api/v1/auth/signup",
         "/api/v1/auth/login",
-        "/api/v1/auth/reissue"  // Access Token이 만료된 상태에서 호출
+        "/api/v1/auth/reissue",  // Access Token이 만료된 상태에서 호출
+        "/api/v1/auth/logout"  // Access Token이 만료되어도 로그아웃 가능
     );
 
     // Swagger 문서 (운영 노출 여부는 SWAGGER_ENABLED로 제어)
