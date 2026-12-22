@@ -2,6 +2,8 @@ package com.segwanbiseo.server.global.security;
 
 import com.segwanbiseo.server.global.security.handler.CustomAccessDeniedHandler;
 import com.segwanbiseo.server.global.security.handler.CustomAuthenticationEntryPoint;
+import com.segwanbiseo.server.global.security.jwt.JwtAuthenticationFilter;
+import com.segwanbiseo.server.global.security.jwt.JwtProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,6 +13,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import static com.segwanbiseo.server.global.security.SecurityConstants.PUBLIC_GET_PATHS;
 import static com.segwanbiseo.server.global.security.SecurityConstants.SWAGGER_PATHS;
@@ -22,6 +25,7 @@ public class SecurityConfig {
 
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
     private final CustomAccessDeniedHandler accessDeniedHandler;
+    private final JwtProvider jwtProvider;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -38,7 +42,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.GET, PUBLIC_GET_PATHS.toArray(String[]::new)).permitAll()
                 .requestMatchers(SWAGGER_PATHS.toArray(String[]::new)).permitAll()
-                .anyRequest().authenticated());  // 위 2가지 제외한 나머지는 모두 인증 필요
+                .anyRequest().authenticated())  // 위 2가지 제외한 나머지는 모두 인증 필요
+            .addFilterBefore(new JwtAuthenticationFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class);  // 인가 검사 전에 토큰으로 인증 상태 만들기
 
         return http.build();
     }

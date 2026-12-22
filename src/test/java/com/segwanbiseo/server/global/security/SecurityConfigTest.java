@@ -1,10 +1,13 @@
 package com.segwanbiseo.server.global.security;
 
+import com.segwanbiseo.server.domain.member.entity.Role;
 import com.segwanbiseo.server.global.exception.ErrorCode;
+import com.segwanbiseo.server.global.security.jwt.JwtProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -25,6 +28,9 @@ class SecurityConfigTest {  // SecurityConfig의 기본 거부(deny by default) 
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private JwtProvider jwtProvider;
 
     @Test
     void 인증_없이_보호된_경로에_접근하면_401과_공통_응답_형식을_반환한다() throws Exception {
@@ -53,6 +59,37 @@ class SecurityConfigTest {  // SecurityConfig의 기본 거부(deny by default) 
         mockMvc.perform(get("/api/v1/boards"))
             .andExpect(status().isUnauthorized())
             .andExpect(header().exists("X-Request-Id"));
+    }
+
+    @Test
+    void 유효한_토큰이면_보호된_경로에_접근할_수_있다() throws Exception {
+        String token = jwtProvider.createAccessToken(1L, Role.ROLE_USER);
+
+        mockMvc.perform(get("/api/v1/boards")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void 위조된_토큰이면_401을_반환한다() throws Exception {
+        String token = jwtProvider.createAccessToken(1L, Role.ROLE_USER) + "tampered";
+
+        expectUnauthorized(mockMvc.perform(get("/api/v1/boards")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)));
+    }
+
+    @Test
+    void Bearer_접두사가_없으면_토큰으로_인정하지_않는다() throws Exception {
+        String token = jwtProvider.createAccessToken(1L, Role.ROLE_USER);
+
+        expectUnauthorized(mockMvc.perform(get("/api/v1/boards")
+            .header(HttpHeaders.AUTHORIZATION, token)));
+    }
+
+    @Test
+    void 토큰이_없어도_공개_경로는_정상_응답한다() throws Exception {
+        mockMvc.perform(get("/api/v1/health"))
+            .andExpect(status().isOk());
     }
 
     // 401 + ApiResponse 형식 공통 검증
