@@ -22,7 +22,7 @@ public class ExcessOnlyStrategy implements ExceedStrategy {
     }
 
     @Override
-    public void apply(ExceedContext context) {
+    public ExceedOutcome apply(ExceedContext context) {
         LimitMeasure limit = context.limits().getFirst();
         BigDecimal capacity = limit.base();
         List<AllocationUnit> ordered = context.bucketUnits().stream()
@@ -41,5 +41,6 @@ public class ExcessOnlyStrategy implements ExceedStrategy {
             unit.exempt(fraction, context.rule().code());
             capacity = capacity.subtract(fraction.multiply(perUnit));
         }
+        return ExceedOutcome.EXACT;
     }
 }

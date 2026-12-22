@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.segwanbiseo.server.domain.item.entity.ItemCategory;
+import com.segwanbiseo.server.domain.tax.calculator.allowance.ExcessOnlyStrategy;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.CalculationRequest;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.TaxableItem;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AggregationScope;
@@ -205,13 +206,16 @@ class AllowanceCalculationTest {
     }
 
     @Test
-    @DisplayName("아직 전략이 등록되지 않은 과세 방식은 계산 전에 거부한다")
+    @DisplayName("전략이 등록되지 않은 과세 방식은 계산 전에 거부한다")
     void rejectsUnsupportedMode() {
         AllowanceRule selection = new AllowanceRule("JP_GENERAL", 10, ItemSelector.all(),
             List.of(AllowanceLimit.of(AllowanceUnit.AMOUNT, valueOf(200_000))), AggregationScope.SELECTOR,
             Comparison.LTE, TaxationMode.ITEM_SELECTION, Disposition.TAXABLE, Disposition.TAXABLE, List.of());
 
-        assertThatThrownBy(() -> calculate(Fixtures.policy(selection)))
+        TaxCalculator excessOnly = new TaxCalculator(List.of(new ExcessOnlyStrategy()), List.of(), List.of(), List.of());
+
+        assertThatThrownBy(() -> excessOnly.calculate(
+            new CalculationRequest(Fixtures.policy(selection), null, List.of(), SELF)))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("지원하지 않는 과세 방식");
     }
 }

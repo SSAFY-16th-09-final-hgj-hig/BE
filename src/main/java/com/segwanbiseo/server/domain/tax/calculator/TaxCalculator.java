@@ -4,6 +4,7 @@ import com.segwanbiseo.server.domain.tax.calculator.allocation.AllocationUnit;
 import com.segwanbiseo.server.domain.tax.calculator.allowance.AllowanceEngine;
 import com.segwanbiseo.server.domain.tax.calculator.allowance.ExceedStrategy;
 import com.segwanbiseo.server.domain.tax.calculator.allowance.ExcessOnlyStrategy;
+import com.segwanbiseo.server.domain.tax.calculator.allowance.ItemSelectionStrategy;
 import com.segwanbiseo.server.domain.tax.calculator.condition.ConditionEvaluator;
 import com.segwanbiseo.server.domain.tax.calculator.condition.ConditionEvaluators;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.CalculationRequest;
@@ -77,7 +78,7 @@ public class TaxCalculator {
      */
     public static TaxCalculator withDefaults() {
         return new TaxCalculator(
-            List.of(new ExcessOnlyStrategy()),
+            List.of(new ExcessOnlyStrategy(), new ItemSelectionStrategy()),
             ConditionEvaluators.defaultEvaluators(),
             List.of(new RateStepStrategy()),
             List.of(new ReductionAdjustmentStrategy(), new SurchargeAdjustmentStrategy(),

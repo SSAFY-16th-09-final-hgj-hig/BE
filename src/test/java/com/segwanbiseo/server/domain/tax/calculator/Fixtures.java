@@ -4,18 +4,21 @@ import static java.math.BigDecimal.valueOf;
 
 import com.segwanbiseo.server.domain.item.entity.ItemCategory;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.TaxableItem;
+import com.segwanbiseo.server.domain.tax.calculator.dto.input.TravelerConditions;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AdjustmentType;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AggregationScope;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceLimit;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceRule;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceUnit;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Comparison;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.ConditionType;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeclarationScenario;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeductionOrder;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Disposition;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.ItemSelector;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RoundingRule;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RuleCondition;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxAdjustment;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxStep;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxationMode;
@@ -88,6 +91,53 @@ final class Fixtures {
     static PolicySnapshot kr(DeductionOrder deductionOrder, int roundingScale) {
         return new PolicySnapshot("KR", Set.of("KR"), "USD", "KRW", new RoundingRule(roundingScale, RoundingMode.DOWN),
             deductionOrder, List.of(krGeneral(Comparison.LTE)), krSteps(), krAdjustments());
+    }
+
+    /**
+     * 한국형 주류 별도 한도: 2L 그리고 USD 400 (AND, 병 수 제한 없음), 19세 이상, 한도 안에 드는 병을 골라 면세
+     *
+     * @param onExcess 면세되지 않은 병을 바로 과세할지(TAXABLE), 기본 한도로 넘길지(NEXT_RULES)
+     */
+    static AllowanceRule krLiquor(Disposition onExcess) {
+        return new AllowanceRule("KR_LIQUOR", 20, ItemSelector.of(ItemCategory.LIQUOR),
+            List.of(AllowanceLimit.of(AllowanceUnit.LITER, valueOf(2)), AllowanceLimit.of(AllowanceUnit.AMOUNT, valueOf(400))),
+            AggregationScope.SELECTOR, Comparison.LTE, TaxationMode.ITEM_SELECTION, onExcess, Disposition.TAXABLE,
+            List.of(RuleCondition.of(ConditionType.MIN_AGE, 19)));
+    }
+
+    /**
+     * 한국형 정책에 주류 별도 한도를 더한 것
+     */
+    static PolicySnapshot krWithLiquor(Disposition liquorExcess) {
+        return new PolicySnapshot("KR", Set.of("KR"), "USD", "KRW", new RoundingRule(0, RoundingMode.DOWN),
+            DeductionOrder.HIGHEST_RATE_FIRST, List.of(krLiquor(liquorExcess), krGeneral(Comparison.LTE)), krSteps(),
+            krAdjustments());
+    }
+
+    /**
+     * 일본형 (6단계까지의 기능만): 주류 3병(병당 760ml로 환산, 20세 이상), 일반 품목 20만 엔. 둘 다 물품 선택.
+     * 소액 면세와 주류 정액 세금은 8단계에서 더한다. 여기서는 주류도 15% 세율로 둔다.
+     */
+    static PolicySnapshot jp() {
+        AllowanceRule liquor = new AllowanceRule("JP_LIQUOR", 20, ItemSelector.of(ItemCategory.LIQUOR),
+            List.of(new AllowanceLimit(AllowanceUnit.BOTTLE, valueOf(3), valueOf(760), null)),
+            AggregationScope.SELECTOR, Comparison.LTE, TaxationMode.ITEM_SELECTION, Disposition.TAXABLE,
+            Disposition.TAXABLE, List.of(RuleCondition.of(ConditionType.MIN_AGE, 20)));
+        AllowanceRule general = new AllowanceRule("JP_GENERAL", 30, ItemSelector.of(ItemCategory.GENERAL),
+            List.of(AllowanceLimit.of(AllowanceUnit.AMOUNT, valueOf(200_000))), AggregationScope.SELECTOR,
+            Comparison.LTE, TaxationMode.ITEM_SELECTION, Disposition.TAXABLE, Disposition.TAXABLE, List.of());
+        List<TaxStep> steps = List.of(
+            TaxStep.rate("SIMPLE", 10, ItemSelector.of(ItemCategory.GENERAL, ItemCategory.LIQUOR), new BigDecimal("0.15")));
+        return new PolicySnapshot("JP", Set.of("JP"), "JPY", "JPY", new RoundingRule(0, RoundingMode.DOWN),
+            DeductionOrder.HIGHEST_RATE_FIRST, List.of(liquor, general), steps, List.of());
+    }
+
+    static TravelerConditions age(Integer years) {
+        return new TravelerConditions(years, "KR", "KR", "JP", valueOf(72), valueOf(96), null, null);
+    }
+
+    static TravelerConditions adult() {
+        return age(30);
     }
 
     static PolicySnapshot policy(List<TaxStep> steps, AllowanceRule... rules) {

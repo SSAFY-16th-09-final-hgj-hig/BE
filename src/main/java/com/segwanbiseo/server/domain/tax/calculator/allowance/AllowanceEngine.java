@@ -86,7 +86,7 @@ public class AllowanceEngine {
         if (matched.isEmpty()) {
             List<BucketUsage> buckets = isWholeScope(rule.scope())
                 ? List.of(usage(ALL_BUCKET, List.of(), limits, rule)) : List.of();
-            return evaluation(rule, RuleStatus.NO_ITEMS, missing, buckets);
+            return evaluation(rule, RuleStatus.NO_ITEMS, missing, buckets, false);
         }
 
         Set<String> conditionMissing = new LinkedHashSet<>();
@@ -119,6 +119,7 @@ public class AllowanceEngine {
         }
         List<BucketUsage> usages = new ArrayList<>();
         boolean exceeded = false;
+        boolean approximate = false;
         ExceedStrategy strategy = strategies.get(rule.mode());
         for (Map.Entry<String, List<AllocationUnit>> bucket : buckets.entrySet()) {
             BucketUsage usage = usage(bucket.getKey(), bucket.getValue(), limits, rule);
@@ -128,20 +129,22 @@ public class AllowanceEngine {
                 continue;
             }
             exceeded = true;
-            strategy.apply(new ExceedContext(rule, bucket.getValue(), limits, deductionOrder));
+            approximate |= strategy.apply(new ExceedContext(rule, bucket.getValue(), limits, deductionOrder))
+                .approximate();
             bucket.getValue().stream().filter(AllocationUnit::inPool)
                 .forEach(unit -> dispose(unit, rule.onExcess()));
         }
-        return evaluation(rule, exceeded ? RuleStatus.EXCEEDED : RuleStatus.WITHIN, missing, usages);
+        return evaluation(rule, exceeded ? RuleStatus.EXCEEDED : RuleStatus.WITHIN, missing, usages, approximate);
     }
 
     /**
      * 부족한 입력이 있으면 판정 불가. 이때 assumedStatus 에 입력 없이 계산한 결과를 남긴다.
      */
     private RuleEvaluation evaluation(AllowanceRule rule, RuleStatus computed, Set<String> missing,
-                                      List<BucketUsage> buckets) {
+                                      List<BucketUsage> buckets, boolean approximate) {
         RuleStatus status = missing.isEmpty() ? computed : RuleStatus.INDETERMINATE;
-        return new RuleEvaluation(rule.code(), status, computed, Set.copyOf(missing), List.copyOf(buckets), false);
+        return new RuleEvaluation(rule.code(), status, computed, Set.copyOf(missing), List.copyOf(buckets),
+            approximate);
     }
 
     private Map<String, List<AllocationUnit>> bucket(List<AllocationUnit> units, AggregationScope scope) {

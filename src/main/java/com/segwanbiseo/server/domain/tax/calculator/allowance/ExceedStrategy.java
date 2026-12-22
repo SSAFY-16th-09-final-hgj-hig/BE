@@ -10,5 +10,5 @@ public interface ExceedStrategy {
 
     TaxationMode mode();
 
-    void apply(ExceedContext context);
+    ExceedOutcome apply(ExceedContext context);
 }
