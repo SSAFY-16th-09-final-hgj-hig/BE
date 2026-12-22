@@ -3,6 +3,7 @@ package com.segwanbiseo.server.domain.policy.entity;
 import com.segwanbiseo.server.domain.policy.entity.rule.PolicyAllowanceRule;
 import com.segwanbiseo.server.domain.policy.entity.rule.PolicyTaxAdjustment;
 import com.segwanbiseo.server.domain.policy.entity.rule.PolicyTaxStep;
+import com.segwanbiseo.server.domain.policy.entity.source.PolicySource;
 import com.segwanbiseo.server.domain.policy.exception.PolicyErrorCode;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeductionOrder;
 import com.segwanbiseo.server.global.common.entity.BaseTimeEntity;
@@ -95,6 +96,10 @@ public class PolicyVersion extends BaseTimeEntity {
     @OrderBy("sortOrder ASC")
     private List<PolicyTaxAdjustment> adjustments = new ArrayList<>();
 
+    @OneToMany(mappedBy = "policyVersion", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC")
+    private List<PolicySource> sources = new ArrayList<>();
+
     @Builder
     private PolicyVersion(CustomsJurisdiction jurisdiction, int versionNo, LocalDate effectiveFrom,
                           LocalDate effectiveTo, DeductionOrder deductionOrder) {
@@ -122,8 +127,19 @@ public class PolicyVersion extends BaseTimeEntity {
         transitionTo(VerificationStatus.PENDING_REVIEW);
     }
 
+    /**
+     * 승인: 검토 요청 상태이고, 공식 원문 출처가 하나 이상 있어야 한다.
+     * 외부 데이터셋(GAB, Visamundi)만 근거로는 승인할 수 없다. 공식 출처에는 검증일을 기록한다.
+     */
     public void approve(Long reviewerId, LocalDateTime at) {
+        if (reviewerId != null && at != null && status.canTransitionTo(VerificationStatus.VERIFIED)
+            && sources.stream().noneMatch(PolicySource::isOfficial)) {
+            throw new GeneralException(PolicyErrorCode.OFFICIAL_SOURCE_REQUIRED);
+        }
         review(VerificationStatus.VERIFIED, reviewerId, at, null);
+        sources.stream()
+            .filter(PolicySource::isOfficial)
+            .forEach(source -> source.markVerified(at.toLocalDate()));
     }
 
     public void reject(Long reviewerId, LocalDateTime at, String note) {
@@ -144,6 +160,17 @@ public class PolicyVersion extends BaseTimeEntity {
 
     public List<PolicyTaxAdjustment> getAdjustments() {
         return Collections.unmodifiableList(adjustments);
+    }
+
+    public List<PolicySource> getSources() {
+        return Collections.unmodifiableList(sources);
+    }
+
+    public void addSource(PolicySource source) {
+        checkEditable();
+        checkOwner(source.getPolicyVersion());
+        source.assignSortOrder(sources.size());
+        sources.add(source);
     }
 
     /**

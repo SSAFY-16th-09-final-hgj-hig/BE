@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.segwanbiseo.server.domain.item.entity.ItemCategory;
+import com.segwanbiseo.server.domain.policy.PolicySources;
 import com.segwanbiseo.server.domain.policy.entity.CustomsJurisdiction;
 import com.segwanbiseo.server.domain.policy.entity.JurisdictionCountry;
 import com.segwanbiseo.server.domain.policy.entity.PolicyVersion;
@@ -90,6 +91,7 @@ class PolicySnapshotRoundTripTest {
         PolicyVersion version = versionService.createDraft(source.jurisdictionCode(), LocalDate.of(2026, 1, 1),
             null, source.deductionOrder());
         versionService.addRules(version, source);
+        PolicySources.addOfficial(version);
         version.submitForReview();
         version.approve(1L, LocalDateTime.of(2026, 12, 22, 10, 0));
 

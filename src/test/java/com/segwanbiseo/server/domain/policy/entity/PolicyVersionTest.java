@@ -3,6 +3,9 @@ package com.segwanbiseo.server.domain.policy.entity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.segwanbiseo.server.domain.policy.PolicySources;
+import com.segwanbiseo.server.domain.policy.entity.source.PolicySource;
+import com.segwanbiseo.server.domain.policy.entity.source.SourceType;
 import com.segwanbiseo.server.domain.policy.exception.PolicyErrorCode;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeductionOrder;
 import com.segwanbiseo.server.global.exception.GeneralException;
@@ -28,8 +31,11 @@ class PolicyVersionTest {
             .build();
     }
 
+    // 공식 출처가 붙은 버전 (승인 가능)
     private static PolicyVersion draft() {
-        return draft(LocalDate.of(2026, 1, 1), null);
+        PolicyVersion version = draft(LocalDate.of(2026, 1, 1), null);
+        PolicySources.addOfficial(version);
+        return version;
     }
 
     private static void assertError(Runnable action, PolicyErrorCode code) {
@@ -200,6 +206,68 @@ class PolicyVersionTest {
             version.approve(ADMIN, NOW);
 
             assertError(version::checkEditable, PolicyErrorCode.POLICY_NOT_EDITABLE);
+        }
+    }
+
+    @Nested
+    @DisplayName("출처와 승인")
+    class Sources {
+
+        @Test
+        @DisplayName("외부 데이터셋(GAB, Visamundi)만 있으면 승인할 수 없다")
+        void externalOnlyCannotBeApproved() {
+            PolicyVersion version = draft(LocalDate.of(2026, 1, 1), null);
+            PolicySources.add(version, SourceType.GAB);
+            PolicySources.add(version, SourceType.VISAMUNDI);
+            version.markExtracted();
+            version.submitForReview();
+
+            assertError(() -> version.approve(ADMIN, NOW), PolicyErrorCode.OFFICIAL_SOURCE_REQUIRED);
+            assertThat(version.getStatus()).isEqualTo(VerificationStatus.PENDING_REVIEW);
+        }
+
+        @Test
+        @DisplayName("출처가 하나도 없으면 승인할 수 없다")
+        void noSourceCannotBeApproved() {
+            PolicyVersion version = draft(LocalDate.of(2026, 1, 1), null);
+            version.submitForReview();
+
+            assertError(() -> version.approve(ADMIN, NOW), PolicyErrorCode.OFFICIAL_SOURCE_REQUIRED);
+        }
+
+        @Test
+        @DisplayName("승인하면 공식 출처에만 우리 검증일이 기록된다")
+        void approvalMarksOfficialSources() {
+            PolicyVersion version = draft(LocalDate.of(2026, 1, 1), null);
+            PolicySource official = PolicySources.addOfficial(version);
+            PolicySource gab = PolicySources.add(version, SourceType.GAB);
+            version.submitForReview();
+            version.approve(ADMIN, NOW);
+
+            assertThat(official.getVerifiedOn()).isEqualTo(NOW.toLocalDate());
+            assertThat(gab.getVerifiedOn()).isNull();
+        }
+
+        @Test
+        @DisplayName("승인된 버전에는 출처를 추가할 수 없다")
+        void approvedRejectsSource() {
+            PolicyVersion version = draft();
+            version.submitForReview();
+            version.approve(ADMIN, NOW);
+
+            assertError(() -> PolicySources.add(version, SourceType.GAB), PolicyErrorCode.POLICY_NOT_EDITABLE);
+        }
+
+        @Test
+        @DisplayName("다른 버전의 출처는 추가할 수 없다")
+        void rejectsForeignSource() {
+            PolicyVersion version = draft();
+            PolicyVersion other = draft();
+            PolicySource foreign = PolicySource.builder()
+                .policyVersion(other).sourceType(SourceType.OFFICIAL).title("x").url("https://x.test")
+                .collectedAt(NOW).build();
+
+            assertThatThrownBy(() -> version.addSource(foreign)).isInstanceOf(IllegalArgumentException.class);
         }
     }
 }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.segwanbiseo.server.domain.item.entity.ItemCategory;
+import com.segwanbiseo.server.domain.policy.PolicySources;
 import com.segwanbiseo.server.domain.policy.entity.CoverageLevel;
 import com.segwanbiseo.server.domain.policy.entity.CustomsJurisdiction;
 import com.segwanbiseo.server.domain.policy.entity.JurisdictionCountry;
@@ -77,6 +78,7 @@ class PolicyReaderTest {
 
     private PolicyVersion verified(LocalDate from, LocalDate to) {
         PolicyVersion version = draft(from, to);
+        PolicySources.addOfficial(version);
         version.submitForReview();
         version.approve(ADMIN, NOW);
         return version;
