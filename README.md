@@ -79,7 +79,7 @@ AI 질의(`POST /api/v1/ai/chat`)도 RAG를 켜야 동작하며, 꺼져 있으�
 - OpenAPI JSON: `http://localhost:8080/v3/api-docs`
 - Health Check: `http://localhost:8080/api/v1/health` (서버 상태), `http://localhost:8080/actuator/health` (DB 연결 포함)
 
-컨트롤러에는 `@Tag`, `@Operation`을 붙여 문서를 작성합니다. JWT가 필요한 API는 Swagger 우측 상단 **Authorize** 버튼에 토큰을 넣어 테스트할 수 있습니다.
+컨트롤러에는 `@Tag`, `@Operation`을 붙여 문서를 작성합니다. 로그인이 필요한 API는 Swagger에서 로그인 API를 먼저 실행하면 인증 쿠키가 저장되어 바로 테스트할 수 있습니다.
 
 ## 프로젝트 구조
 
@@ -242,7 +242,7 @@ throw new GeneralException(MemberErrorCode.MEMBER_NOT_FOUND);
 | `test` | H2 (MySQL 모드) | create-drop |
 | `prod` | MySQL | validate |
 
-운영 환경에서는 `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `KCS_SERVICE_KEY`를 주입합니다.
+운영 환경에서는 `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`(FE 주소), `KCS_SERVICE_KEY`를 주입합니다.
 
 ## 협업 규칙
 
