@@ -136,6 +136,18 @@ class TokenReissueApiTest {  // 실제 커밋과 롤백을 확인해야 하므�
         }
     }
 
+    @Test
+    void 탈퇴_유예_계정은_재발급할_수_없고_403을_반환한다() throws Exception {
+        String token = refreshTokenService.issue(member);
+        member.withdraw();
+        memberRepository.save(member);  // 트랜잭션 밖이라 직접 저장해야 DB에 반영됨
+
+        reissue(token)
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("AUTH_403"))
+            .andExpect(header().doesNotExist("Set-Cookie"));  // 새 토큰을 주지 않음
+    }
+
     private ResultActions reissue(String token) throws Exception {
         return mockMvc.perform(post(REISSUE_URL).cookie(new Cookie("refresh_token", token)));
     }
