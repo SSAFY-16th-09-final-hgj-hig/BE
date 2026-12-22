@@ -11,6 +11,11 @@ public final class SecurityConstants {
         "/api/v1/auth/email-availability"
     );
 
+    // 인증 없이 POST로 열어둘 경로
+    public static final List<String> PUBLIC_POST_PATHS = List.of(
+        "/api/v1/auth/signup"
+    );
+
     // Swagger 문서 (운영 노출 여부는 SWAGGER_ENABLED로 제어)
     public static final List<String> SWAGGER_PATHS = List.of(
         "/v3/api-docs/**",
