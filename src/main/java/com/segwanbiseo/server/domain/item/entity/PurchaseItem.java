@@ -108,4 +108,22 @@ public class PurchaseItem extends BaseEntity {
     public void changeRecipient(Recipient recipient) {
         this.recipient = recipient;
     }
+
+    /**
+     * 품목 정보 전체 교체 (PUT). 여행과 영수증 연결은 바꾸지 않는다.
+     */
+    public void update(Recipient recipient, String itemName, ItemCategory category, String currency,
+                       BigDecimal unitPrice, int quantity, BigDecimal volumeMl,
+                       PurchaseChannel purchaseChannel, LocalDate purchaseDate, String memo) {
+        this.recipient = recipient;
+        this.itemName = itemName;
+        this.category = category;
+        this.currency = currency;
+        this.unitPrice = unitPrice;
+        this.quantity = quantity;
+        this.volumeMl = volumeMl;
+        this.purchaseChannel = purchaseChannel;
+        this.purchaseDate = purchaseDate;
+        this.memo = memo;
+    }
 }
