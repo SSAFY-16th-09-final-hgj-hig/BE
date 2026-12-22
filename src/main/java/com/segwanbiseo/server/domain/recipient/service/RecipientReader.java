@@ -1,0 +1,36 @@
+package com.segwanbiseo.server.domain.recipient.service;
+
+import com.segwanbiseo.server.domain.member.entity.Member;
+import com.segwanbiseo.server.domain.recipient.entity.Recipient;
+import com.segwanbiseo.server.domain.recipient.exception.RecipientErrorCode;
+import com.segwanbiseo.server.domain.recipient.repository.RecipientRepository;
+import com.segwanbiseo.server.global.exception.GeneralException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/**
+ * 수취자 조회 + 소유권 검증 공통 컴포넌트 (수취자, 품목 도메인에서 사용)
+ */
+@Component
+@RequiredArgsConstructor
+public class RecipientReader {
+
+    private final RecipientRepository recipientRepository;
+
+    /**
+     * 내 수취자만 조회한다. 없거나, 삭제됐거나, 다른 회원의 수취자면 모두 404.
+     */
+    public Recipient getMyRecipient(Long memberId, Long recipientId) {
+        return recipientRepository.findByIdAndMemberIdAndDeletedAtIsNull(recipientId, memberId)
+            .orElseThrow(() -> new GeneralException(RecipientErrorCode.RECIPIENT_NOT_FOUND));
+    }
+
+    /**
+     * 본인 수취자를 조회하고, 없으면 만든다.
+     * TODO(회원가입): 가입 시 본인 수취자를 만들게 되면 조회만 하도록 변경
+     */
+    public Recipient getOrCreateSelf(Member member) {
+        return recipientRepository.findByMemberIdAndIsSelfTrueAndDeletedAtIsNull(member.getId())
+            .orElseGet(() -> recipientRepository.save(Recipient.self(member)));
+    }
+}
