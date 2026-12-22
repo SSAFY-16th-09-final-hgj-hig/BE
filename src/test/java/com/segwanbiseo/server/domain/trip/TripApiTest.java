@@ -1,5 +1,6 @@
 package com.segwanbiseo.server.domain.trip;
 
+import static com.segwanbiseo.server.global.security.AuthMemberTestSupport.loginAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -25,20 +26,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-// TODO: JWT 필터 도입 후 X-Member-Id 대신 인증 회원으로 테스트하도록 교체
-@WithMockUser  // Security 적용으로 인증이 필요해져 인증된 사용자로 실행 (회원 구분은 X-Member-Id 헤더)
+
 @ActiveProfiles("test")
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
 class TripApiTest {
-
-    private static final String MEMBER_ID_HEADER = "X-Member-Id";
 
     @Autowired
     private MockMvc mockMvc;
@@ -59,7 +56,7 @@ class TripApiTest {
     void 여행을_생성하고_상세_조회하면_방문국가와_작성자가_함께_나온다() throws Exception {
         Long tripId = createTrip(me, "도쿄 여행", "2026-12-24", "2026-12-28", "\"JP\",\"KR\"");
 
-        mockMvc.perform(get("/api/v1/trips/{tripId}", tripId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips/{tripId}", tripId).with(loginAs(me)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.title").value("도쿄 여행"))
             .andExpect(jsonPath("$.result.departureDate").value("2026-12-24"))
@@ -73,14 +70,14 @@ class TripApiTest {
     void 중복된_국가_코드는_하나만_저장된다() throws Exception {
         Long tripId = createTrip(me, "도쿄 여행", "2026-12-24", "2026-12-28", "\"JP\",\"JP\"");
 
-        mockMvc.perform(get("/api/v1/trips/{tripId}", tripId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips/{tripId}", tripId).with(loginAs(me)))
             .andExpect(jsonPath("$.result.countries.length()").value(1));
     }
 
     @Test
     void 귀국일이_출국일보다_빠르면_예외가_발생한다() throws Exception {
         mockMvc.perform(post("/api/v1/trips")
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(tripBody("여행", "2026-12-28", "2026-12-24", "\"JP\"")))
             .andExpect(status().isBadRequest())
@@ -90,7 +87,7 @@ class TripApiTest {
     @Test
     void 존재하지_않는_국가_코드면_예외가_발생한다() throws Exception {
         mockMvc.perform(post("/api/v1/trips")
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(tripBody("여행", "2026-12-24", "2026-12-28", "\"ZZ\"")))
             .andExpect(status().isBadRequest())
@@ -100,7 +97,7 @@ class TripApiTest {
     @Test
     void 방문국가가_없으면_검증_에러를_반환한다() throws Exception {
         mockMvc.perform(post("/api/v1/trips")
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(tripBody("여행", "2026-12-24", "2026-12-28", "")))
             .andExpect(status().isBadRequest())
@@ -114,7 +111,7 @@ class TripApiTest {
         createTrip(me, "두번째 여행", "2025-06-01", "2025-06-05", "\"US\"");
         createTrip(other, "남의 여행", "2025-03-01", "2025-03-05", "\"FR\"");
 
-        mockMvc.perform(get("/api/v1/trips").header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips").with(loginAs(me)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.totalElements").value(2))
             .andExpect(jsonPath("$.result.content[0].title").value("두번째 여행"))
@@ -128,12 +125,12 @@ class TripApiTest {
         createTrip(me, "지난 여행", today.minusDays(10).toString(), today.minusDays(1).toString(), "\"JP\"");
         createTrip(me, "오늘 귀국", today.minusDays(3).toString(), today.toString(), "\"JP\"");
 
-        mockMvc.perform(get("/api/v1/trips").param("status", "ONGOING").header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips").param("status", "ONGOING").with(loginAs(me)))
             .andExpect(jsonPath("$.result.totalElements").value(1))
             .andExpect(jsonPath("$.result.content[0].title").value("오늘 귀국"))
             .andExpect(jsonPath("$.result.content[0].ongoing").value(true));
 
-        mockMvc.perform(get("/api/v1/trips").param("status", "PAST").header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips").param("status", "PAST").with(loginAs(me)))
             .andExpect(jsonPath("$.result.totalElements").value(1))
             .andExpect(jsonPath("$.result.content[0].title").value("지난 여행"))
             .andExpect(jsonPath("$.result.content[0].ongoing").value(false));
@@ -144,13 +141,13 @@ class TripApiTest {
         Long tripId = createTrip(me, "도쿄 여행", "2026-12-24", "2026-12-28", "\"JP\"");
 
         mockMvc.perform(put("/api/v1/trips/{tripId}", tripId)
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(tripBody("유럽 여행", "2026-12-25", "2026-12-31", "\"FR\",\"IT\"")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.tripId").value(tripId));
 
-        mockMvc.perform(get("/api/v1/trips/{tripId}", tripId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips/{tripId}", tripId).with(loginAs(me)))
             .andExpect(jsonPath("$.result.title").value("유럽 여행"))
             .andExpect(jsonPath("$.result.returnDate").value("2026-12-31"))
             .andExpect(jsonPath("$.result.countries.length()").value(2))
@@ -161,17 +158,17 @@ class TripApiTest {
     void 다른_회원의_여행은_조회_수정_삭제할_수_없다() throws Exception {
         Long tripId = createTrip(other, "남의 여행", "2026-12-24", "2026-12-28", "\"JP\"");
 
-        mockMvc.perform(get("/api/v1/trips/{tripId}", tripId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips/{tripId}", tripId).with(loginAs(me)))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value("TRIP_404"));
 
         mockMvc.perform(put("/api/v1/trips/{tripId}", tripId)
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(tripBody("탈취", "2026-12-24", "2026-12-28", "\"JP\"")))
             .andExpect(status().isNotFound());
 
-        mockMvc.perform(delete("/api/v1/trips/{tripId}", tripId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(delete("/api/v1/trips/{tripId}", tripId).with(loginAs(me)))
             .andExpect(status().isNotFound());
 
         assertThat(em.find(Trip.class, tripId).getTitle()).isEqualTo("남의 여행");
@@ -182,13 +179,13 @@ class TripApiTest {
         Long tripId = createTrip(me, "도쿄 여행", "2026-12-24", "2026-12-28", "\"JP\"");
         Long itemId = saveItem(tripId);
 
-        mockMvc.perform(delete("/api/v1/trips/{tripId}", tripId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(delete("/api/v1/trips/{tripId}", tripId).with(loginAs(me)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.isSuccess").value(true));
 
-        mockMvc.perform(get("/api/v1/trips/{tripId}", tripId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips/{tripId}", tripId).with(loginAs(me)))
             .andExpect(status().isNotFound());
-        mockMvc.perform(get("/api/v1/trips").header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips").with(loginAs(me)))
             .andExpect(jsonPath("$.result.totalElements").value(0));
 
         em.flush();
@@ -200,7 +197,7 @@ class TripApiTest {
     @Test
     void 여행명이_30자를_넘으면_검증_에러를_반환한다() throws Exception {
         mockMvc.perform(post("/api/v1/trips")
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(tripBody("가".repeat(31), "2026-12-24", "2026-12-28", "\"JP\"")))
             .andExpect(status().isBadRequest())
@@ -211,7 +208,7 @@ class TripApiTest {
     @Test
     void 소문자_국가_코드는_검증_에러를_반환한다() throws Exception {
         mockMvc.perform(post("/api/v1/trips")
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(tripBody("여행", "2026-12-24", "2026-12-28", "\"jp\"")))
             .andExpect(status().isBadRequest())
@@ -223,13 +220,13 @@ class TripApiTest {
         Long tripId = createTrip(me, "도쿄 여행", "2026-12-24", "2026-12-28", "\"JP\"");
 
         mockMvc.perform(put("/api/v1/trips/{tripId}", tripId)
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(tripBody("수정", "2026-12-28", "2026-12-24", "\"JP\"")))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("TRIP_400"));
 
-        mockMvc.perform(get("/api/v1/trips/{tripId}", tripId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips/{tripId}", tripId).with(loginAs(me)))
             .andExpect(jsonPath("$.result.title").value("도쿄 여행"));
     }
 
@@ -238,14 +235,14 @@ class TripApiTest {
         Long tripId = createTrip(me, "도쿄 여행", "2026-12-24", "2026-12-28", "\"JP\"");
 
         mockMvc.perform(put("/api/v1/trips/{tripId}", tripId)
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"title":"도쿄 여행","departureDate":"2026-12-24","returnDate":"2026-12-28","countryCodes":["JP"]}
                     """))
             .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/v1/trips/{tripId}", tripId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips/{tripId}", tripId).with(loginAs(me)))
             .andExpect(jsonPath("$.result.memo").doesNotExist());
     }
 
@@ -253,9 +250,9 @@ class TripApiTest {
     void 이미_삭제한_여행을_다시_삭제하면_404를_반환한다() throws Exception {
         Long tripId = createTrip(me, "도쿄 여행", "2026-12-24", "2026-12-28", "\"JP\"");
 
-        mockMvc.perform(delete("/api/v1/trips/{tripId}", tripId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(delete("/api/v1/trips/{tripId}", tripId).with(loginAs(me)))
             .andExpect(status().isOk());
-        mockMvc.perform(delete("/api/v1/trips/{tripId}", tripId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(delete("/api/v1/trips/{tripId}", tripId).with(loginAs(me)))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value("TRIP_404"));
     }
@@ -267,7 +264,7 @@ class TripApiTest {
         createTrip(me, "여행3", "2025-03-01", "2025-03-02", "\"JP\"");
 
         mockMvc.perform(get("/api/v1/trips").param("page", "1").param("size", "2")
-                .header(MEMBER_ID_HEADER, me.getId()))
+                .with(loginAs(me)))
             .andExpect(jsonPath("$.result.content.length()").value(1))
             .andExpect(jsonPath("$.result.content[0].title").value("여행1"))
             .andExpect(jsonPath("$.result.totalElements").value(3))
@@ -276,15 +273,16 @@ class TripApiTest {
 
     @Test
     void 잘못된_상태_필터_값이면_타입_에러를_반환한다() throws Exception {
-        mockMvc.perform(get("/api/v1/trips").param("status", "UNKNOWN").header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips").param("status", "UNKNOWN").with(loginAs(me)))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("COMMON_400_4"));
     }
 
     @Test
-    void 회원_id_헤더가_없으면_요청이_거부된다() throws Exception {
+    void 로그인하지_않으면_여행_목록을_조회할_수_없다() throws Exception {
         mockMvc.perform(get("/api/v1/trips"))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("COMMON_401"));
     }
 
     private Member saveMember(String email, String nickname) {
@@ -326,7 +324,7 @@ class TripApiTest {
     private Long createTrip(Member member, String title, String departureDate, String returnDate,
                             String countryCodes) throws Exception {
         String response = mockMvc.perform(post("/api/v1/trips")
-                .header(MEMBER_ID_HEADER, member.getId())
+                .with(loginAs(member))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(tripBody(title, departureDate, returnDate, countryCodes)))
             .andExpect(status().isOk())
