@@ -17,3 +17,6 @@ jwt:
     dGVzdC1vbmx5LWp3dC1zZWNyZXQta2V5LW5vdC1mb3ItcHJvZHVjdGlvbi11c2U=
   access-token-expiration: 30m
   refresh-token-expiration: 14d
+
+rag:
+  enabled: false

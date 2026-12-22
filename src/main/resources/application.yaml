@@ -32,3 +32,25 @@ jwt:
   secret: ${JWT_SECRET}
   access-token-expiration: 30m
   refresh-token-expiration: 14d
+
+rag:
+  enabled: ${RAG_ENABLED:false}
+  pgvector:
+    url: jdbc:postgresql://${PGVECTOR_HOST:localhost}:${PGVECTOR_PORT:5432}/${PGVECTOR_DB:segwanbiseo_rag}
+    username: ${PGVECTOR_USERNAME:segwanbiseo}
+    password: ${PGVECTOR_PASSWORD:}
+  embedding:
+    provider: ${RAG_EMBEDDING_PROVIDER:gemini}  # gemini | openai
+    gms-url: ${GMS_BASE_URL:https://gms.ssafy.io/gmsapi}
+    api-key: ${GMS_API_KEY:}
+    dimensions: 1536
+    timeout: 10s
+  ingestion:
+    on-startup: ${RAG_INGEST_ON_STARTUP:true}
+    location: classpath*:rag/regulations/*.md
+    max-tokens: 500
+    overlap-tokens: 60
+  search:
+    top-k: 5
+    similarity-threshold: 0.6  # gemini-embedding-2 측정값 기준. 모델마다 점수 분포가 달라 바꾸면 ragEval 로 다시 정한다
+    stale-after-months: 6
