@@ -17,6 +17,7 @@ import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -66,6 +67,16 @@ public class AuthController {
         LoginRequest request
     ) {
         return withTokenCookies(authService.login(request));
+    }
+
+    @Operation(summary = "토큰 재발급 API", description = "Refresh Token 쿠키를 확인하고 두 토큰을 새 쿠키로 교체, 사용한 Refresh Token은 폐기")
+    @PostMapping("/reissue")
+    public ResponseEntity<ApiResponse<Void>> reissue(
+        @Parameter(hidden = true)  // 브라우저가 자동으로 보내는 값
+        @CookieValue(name = AuthCookieFactory.REFRESH_TOKEN_COOKIE, required = false)  // 쿠키가 없으면 null -> 다른 실패와 같은 401
+        String refreshToken
+    ) {
+        return withTokenCookies(authService.reissue(refreshToken));
     }
 
     private ResponseEntity<ApiResponse<Void>> withTokenCookies(AuthTokens tokens) {  // 토큰은 쿠키로만 전달, 본문에는 미포함

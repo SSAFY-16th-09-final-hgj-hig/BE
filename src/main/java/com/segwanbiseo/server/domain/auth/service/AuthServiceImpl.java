@@ -97,6 +97,18 @@ public class AuthServiceImpl implements AuthService {
         return issueTokens(member);
     }
 
+    @Override
+    @Transactional(noRollbackFor = GeneralException.class)  // 재사용 탐지(탈취 공격)로 폐기한 내용 롤백 방지
+    public AuthTokens reissue(String refreshToken) {
+        Member member = refreshTokenService.consume(refreshToken);
+
+        if (member.isWithdrawn()) {
+            throw new GeneralException(AuthErrorCode.WITHDRAWN_MEMBER);
+        }
+
+        return issueTokens(member);  // 두 토큰 모두 새로 발급
+    }
+
     private AuthTokens issueTokens(Member member) {
         String accessToken = jwtProvider.createAccessToken(member.getId(), member.getRole());
         String refreshToken = refreshTokenService.issue(member);

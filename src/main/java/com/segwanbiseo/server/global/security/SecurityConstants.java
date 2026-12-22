@@ -14,7 +14,8 @@ public final class SecurityConstants {
     // 인증 없이 POST로 열어둘 경로
     public static final List<String> PUBLIC_POST_PATHS = List.of(
         "/api/v1/auth/signup",
-        "/api/v1/auth/login"
+        "/api/v1/auth/login",
+        "/api/v1/auth/reissue"  // Access Token이 만료된 상태에서 호출
     );
 
     // Swagger 문서 (운영 노출 여부는 SWAGGER_ENABLED로 제어)

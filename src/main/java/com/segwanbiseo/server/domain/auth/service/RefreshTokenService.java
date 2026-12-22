@@ -1,15 +1,19 @@
 package com.segwanbiseo.server.domain.auth.service;
 
 import com.segwanbiseo.server.domain.auth.entity.RefreshToken;
+import com.segwanbiseo.server.domain.auth.exception.AuthErrorCode;
 import com.segwanbiseo.server.domain.auth.repository.RefreshTokenRepository;
 import com.segwanbiseo.server.domain.member.entity.Member;
+import com.segwanbiseo.server.global.exception.GeneralException;
 import com.segwanbiseo.server.global.security.jwt.JwtProperties;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -32,6 +36,36 @@ public class RefreshTokenService {
         refreshTokenRepository.save(refreshToken);
 
         return token;  // 원문은 쿠키로 보낼 때만 사용
+    }
+
+    @Transactional(noRollbackFor = GeneralException.class)  // 예외를 던져도 폐기한 내용은 DB에 남김
+    public Member consume(String token) {  // 토큰을 한 번만 쓸 수 있게 폐기하고 주인을 반환
+        if (token == null) {
+            throw new GeneralException(AuthErrorCode.INVALID_REFRESH_TOKEN);
+        }
+
+        RefreshToken refreshToken = refreshTokenRepository.findByTokenHash(refreshTokenGenerator.hash(token))
+            .orElseThrow(() -> new GeneralException(AuthErrorCode.INVALID_REFRESH_TOKEN));
+
+        Member member = refreshToken.getMember();
+
+        if (refreshToken.isRevoked()) {  // 이미 쓴 토큰이 다시 오면 탈취 공격으로 보고 모든 기기 토큰 폐기
+            refreshTokenRepository.revokeAllByMemberId(member.getId());
+
+            log.warn("Refresh Token 재사용 감지: memberId={}", member.getId());
+
+            throw new GeneralException(AuthErrorCode.INVALID_REFRESH_TOKEN);
+        }
+
+        if (refreshToken.isExpired()) {
+            throw new GeneralException(AuthErrorCode.INVALID_REFRESH_TOKEN);
+        }
+
+        if (refreshTokenRepository.revokeIfActive(refreshToken.getId()) == 0) {  // 동시 요청 중 하나만 통과
+            throw new GeneralException(AuthErrorCode.INVALID_REFRESH_TOKEN);
+        }
+
+        return member;
     }
 
 }
