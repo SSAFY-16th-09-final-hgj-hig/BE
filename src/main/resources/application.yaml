@@ -32,3 +32,25 @@ jwt:
   secret: ${JWT_SECRET}
   access-token-expiration: 30m
   refresh-token-expiration: 14d
+
+rag:
+  enabled: ${RAG_ENABLED:false}
+  pgvector:
+    url: jdbc:postgresql://${PGVECTOR_HOST:localhost}:${PGVECTOR_PORT:5432}/${PGVECTOR_DB:segwanbiseo_rag}
+    username: ${PGVECTOR_USERNAME:segwanbiseo}
+    password: ${PGVECTOR_PASSWORD:}
+  embedding:
+    base-url: ${GMS_BASE_URL:}
+    api-key: ${GMS_API_KEY:}
+    model: text-embedding-3-small
+    dimensions: 1536
+    timeout: 10s
+  ingestion:
+    on-startup: ${RAG_INGEST_ON_STARTUP:true}
+    location: classpath*:rag/regulations/*.md
+    max-tokens: 500
+    overlap-tokens: 60
+  search:
+    top-k: 5
+    similarity-threshold: 0.3
+    stale-after-months: 6
