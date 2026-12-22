@@ -25,10 +25,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+// TODO: JWT 필터 도입 후 X-Member-Id 대신 인증 회원으로 테스트하도록 교체
+@WithMockUser  // Security 적용으로 인증이 필요해져 인증된 사용자로 실행 (회원 구분은 X-Member-Id 헤더)
 @ActiveProfiles("test")
 @SpringBootTest
 @AutoConfigureMockMvc
