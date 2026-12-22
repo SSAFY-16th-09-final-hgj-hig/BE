@@ -1,7 +1,9 @@
 package com.segwanbiseo.server.domain.tax.calculator;
 
 import com.segwanbiseo.server.domain.tax.calculator.allocation.AllocationUnit;
+import com.segwanbiseo.server.domain.tax.calculator.allowance.AllFullStrategy;
 import com.segwanbiseo.server.domain.tax.calculator.allowance.AllowanceEngine;
+import com.segwanbiseo.server.domain.tax.calculator.allowance.CategoryFullStrategy;
 import com.segwanbiseo.server.domain.tax.calculator.allowance.ExceedStrategy;
 import com.segwanbiseo.server.domain.tax.calculator.allowance.ExcessOnlyStrategy;
 import com.segwanbiseo.server.domain.tax.calculator.allowance.ItemSelectionStrategy;
@@ -11,6 +13,7 @@ import com.segwanbiseo.server.domain.tax.calculator.dto.input.CalculationRequest
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.TaxableItem;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeclarationScenario;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeductionOrder;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.MeasureBasis;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxStep;
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.CalculationResult;
@@ -24,12 +27,15 @@ import com.segwanbiseo.server.domain.tax.calculator.support.Decimals;
 import com.segwanbiseo.server.domain.tax.calculator.tax.AdjustmentEngine;
 import com.segwanbiseo.server.domain.tax.calculator.tax.AdjustmentStrategy;
 import com.segwanbiseo.server.domain.tax.calculator.tax.LineTax;
+import com.segwanbiseo.server.domain.tax.calculator.tax.PerUnitStepStrategy;
 import com.segwanbiseo.server.domain.tax.calculator.tax.RateStepStrategy;
 import com.segwanbiseo.server.domain.tax.calculator.tax.ReductionAdjustmentStrategy;
+import com.segwanbiseo.server.domain.tax.calculator.tax.StepContext;
 import com.segwanbiseo.server.domain.tax.calculator.tax.SurchargeAdjustmentStrategy;
 import com.segwanbiseo.server.domain.tax.calculator.tax.TaxBase;
 import com.segwanbiseo.server.domain.tax.calculator.tax.TaxStepEngine;
 import com.segwanbiseo.server.domain.tax.calculator.tax.TaxStepStrategy;
+import com.segwanbiseo.server.domain.tax.calculator.tax.TieredStepStrategy;
 import com.segwanbiseo.server.domain.tax.calculator.tax.WaiveBelowAdjustmentStrategy;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -50,7 +56,7 @@ import org.springframework.stereotype.Component;
  * 계산 순서
  * 1. 품목 행을 물품 1개 단위로 나누고, 물품마다 혼자 과세될 때의 세금을 구한다 (공제 배분 순서의 기준).
  * 2. 여행자 조건을 판정하며 한도 규칙을 순서대로 적용해 면세 몫과 과세 몫을 정한다.
- * 3. 품목 행별 과세 몫에 세금 단계를 적용한다.
+ * 3. 품목 행을 공제 순서대로 처리하며 과세 몫에 세금 단계를 적용한다 (구간 세율은 행을 넘어 누적).
  * 4. 신고 상황별로 감면·가산을 적용하고 절사 규칙을 마지막에 한 번 적용한다.
  * 5. 신고 상황별 최종 세액을 수취자별로 분배한다.
  */
@@ -78,9 +84,10 @@ public class TaxCalculator {
      */
     public static TaxCalculator withDefaults() {
         return new TaxCalculator(
-            List.of(new ExcessOnlyStrategy(), new ItemSelectionStrategy()),
+            List.of(new ExcessOnlyStrategy(), new ItemSelectionStrategy(), new CategoryFullStrategy(),
+                new AllFullStrategy()),
             ConditionEvaluators.defaultEvaluators(),
-            List.of(new RateStepStrategy()),
+            List.of(new RateStepStrategy(), new TieredStepStrategy(), new PerUnitStepStrategy()),
             List.of(new ReductionAdjustmentStrategy(), new SurchargeAdjustmentStrategy(),
                 new WaiveBelowAdjustmentStrategy()));
     }
@@ -95,20 +102,34 @@ public class TaxCalculator {
         List<List<AllocationUnit>> unitsByLine = expand(items, components);
         List<AllocationUnit> units = unitsByLine.stream().flatMap(List::stream).toList();
         Comparator<AllocationUnit> order = deductionOrder(policy.deductionOrder());
-        List<RuleEvaluation> evaluations = allowanceEngine.evaluate(policy, request.traveler(), units, order);
-
         Set<String> warnings = new LinkedHashSet<>();
-        Map<String, BigDecimal> componentTotals = new LinkedHashMap<>();
-        List<ItemAssessment> assessments = new ArrayList<>();
+        List<RuleEvaluation> evaluations = allowanceEngine.evaluate(policy, request.traveler(), units, order,
+            warnings);
+
+        // 구간 세율은 앞 행의 기준 금액을 누적하므로 행을 공제 순서대로 처리한다
+        List<Integer> lineOrder = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
-            TaxableItem item = items.get(i);
-            List<AllocationUnit> lineUnits = unitsByLine.get(i);
-            LineTax tax = stepEngine.compute(components, new TaxBase(item, taxableValue(item, lineUnits)));
+            lineOrder.add(i);
+        }
+        lineOrder.sort(Comparator.comparing(i -> unitsByLine.get(i).getFirst(), order));
+
+        StepContext context = new StepContext();
+        Map<Integer, LineTax> taxes = new LinkedHashMap<>();
+        Map<String, BigDecimal> componentTotals = new LinkedHashMap<>();
+        for (int index : lineOrder) {
+            TaxableItem item = items.get(index);
+            LineTax tax = stepEngine.compute(components, taxableBase(item, unitsByLine.get(index)), context);
+            taxes.put(index, tax);
             if (tax.noStep()) {
                 warnings.add("NO_TAX_STEP:" + item.itemId());
             }
+            tax.missing().forEach(component -> warnings.add("MISSING_MEASURE:" + component + ":" + item.itemId()));
             tax.components().forEach((key, value) -> componentTotals.merge(key, value, BigDecimal::add));
-            assessments.add(assess(item, lineUnits, tax));
+        }
+
+        List<ItemAssessment> assessments = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            assessments.add(assess(items.get(i), unitsByLine.get(i), taxes.get(i)));
         }
 
         List<ScenarioTax> scenarios = new ArrayList<>();
@@ -122,12 +143,10 @@ public class TaxCalculator {
             }
         }
 
+        // ALL_FULL_TRIGGERED 는 확정된 결과에 대한 안내라 판정 불가로 보지 않는다
         boolean indeterminate = evaluations.stream().anyMatch(e -> e.status() == RuleStatus.INDETERMINATE)
-            || !warnings.isEmpty();
-        List<Long> deductionOrder = unitsByLine.stream()
-            .sorted(Comparator.comparing(List::getFirst, order))
-            .map(line -> line.getFirst().item().itemId())
-            .toList();
+            || warnings.stream().anyMatch(w -> w.startsWith("NO_TAX_STEP") || w.startsWith("MISSING_MEASURE"));
+        List<Long> deductionOrder = lineOrder.stream().map(i -> items.get(i).itemId()).toList();
         return new CalculationResult(policy.jurisdictionCode(), policy.limitCurrency(), policy.taxCurrency(),
             evaluations, assessments, deductionOrder, scenarios, splits, Set.copyOf(warnings), indeterminate);
     }
@@ -143,8 +162,10 @@ public class TaxCalculator {
             for (int k = 0; k < item.quantity(); k++) {
                 units.add(new AllocationUnit(i, k, item));
             }
-            BigDecimal standalone = stepEngine.compute(components, new TaxBase(item, units.getFirst().taxValue()))
-                .total();
+            AllocationUnit sample = units.getFirst();
+            TaxBase whole = new TaxBase(item, sample.taxValue(), sample.measure(MeasureBasis.PIECE),
+                sample.measure(MeasureBasis.VOLUME_ML), sample.measure(MeasureBasis.MASS_GRAM));
+            BigDecimal standalone = stepEngine.compute(components, whole, new StepContext()).total();
             units.forEach(unit -> unit.assignStandaloneTax(standalone));
             lines.add(units);
         }
@@ -167,11 +188,20 @@ public class TaxCalculator {
     }
 
     /**
-     * 품목 행의 과세 대상 금액 = 행 금액 x (과세 몫 합 / 수량)
+     * 품목 행의 과세 대상: 금액 = 행 금액 x (과세 몫 합 / 수량), 개수·용량·중량 = 물품 1개 측정값 x 과세 몫 합
      */
-    private static BigDecimal taxableValue(TaxableItem item, List<AllocationUnit> units) {
-        BigDecimal taxed = units.stream().map(AllocationUnit::taxable).reduce(BigDecimal.ZERO, BigDecimal::add);
-        return item.taxValue().multiply(Decimals.div(taxed, BigDecimal.valueOf(item.quantity())));
+    private static TaxBase taxableBase(TaxableItem item, List<AllocationUnit> units) {
+        BigDecimal taxedUnits = units.stream().map(AllocationUnit::taxable).reduce(BigDecimal.ZERO, BigDecimal::add);
+        AllocationUnit sample = units.getFirst();
+        return new TaxBase(item,
+            item.taxValue().multiply(Decimals.div(taxedUnits, BigDecimal.valueOf(item.quantity()))),
+            scaled(sample.measure(MeasureBasis.PIECE), taxedUnits),
+            scaled(sample.measure(MeasureBasis.VOLUME_ML), taxedUnits),
+            scaled(sample.measure(MeasureBasis.MASS_GRAM), taxedUnits));
+    }
+
+    private static BigDecimal scaled(BigDecimal perUnit, BigDecimal count) {
+        return perUnit == null ? null : perUnit.multiply(count);
     }
 
     private static ItemAssessment assess(TaxableItem item, List<AllocationUnit> units, LineTax tax) {

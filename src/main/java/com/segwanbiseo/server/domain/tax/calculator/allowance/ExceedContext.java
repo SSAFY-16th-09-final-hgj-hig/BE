@@ -13,11 +13,13 @@ import java.util.List;
  * @param bucketUnits    한도를 넘은 집계 단위의 물품 (측정 가능한 물품만)
  * @param limits         기준 단위로 바꾼 한도
  * @param deductionOrder 공제 배분 순서
+ * @param allUnits       계산 대상 물품 전체 (ALL_FULL 이 다른 규칙으로 면세된 물품까지 과세할 때 쓴다)
  */
 public record ExceedContext(
     AllowanceRule rule,
     List<AllocationUnit> bucketUnits,
     List<LimitMeasure> limits,
-    Comparator<AllocationUnit> deductionOrder
+    Comparator<AllocationUnit> deductionOrder,
+    List<AllocationUnit> allUnits
 ) {
 }

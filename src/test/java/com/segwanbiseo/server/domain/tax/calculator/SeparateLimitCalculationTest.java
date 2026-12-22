@@ -223,7 +223,8 @@ class SeparateLimitCalculationTest {
             assertThat(usage.limit()).isEqualByComparingTo("2280");
             assertThat(usage.used()).isEqualByComparingTo("3000");
             assertThat(assessed(result, 1).taxableValue()).isEqualByComparingTo("1500");
-            assertThat(total(result, DeclarationScenario.SELF_REPORTED)).isEqualByComparingTo("225");
+            // 넘는 1병 0.75 L x 200 엔
+            assertThat(total(result, DeclarationScenario.SELF_REPORTED)).isEqualByComparingTo("150");
         }
 
         @Test
@@ -236,7 +237,8 @@ class SeparateLimitCalculationTest {
             // 1,000 + 700 = 1,700ml 면세. 700ml 1병을 더 담으면 2,400ml 로 초과
             assertThat(assessed(result, 1).taxableValue()).isEqualByComparingTo("0");
             assertThat(assessed(result, 2).taxableValue()).isEqualByComparingTo("2000");
-            assertThat(total(result, DeclarationScenario.SELF_REPORTED)).isEqualByComparingTo("300");
+            // 리터당 정액이라 큰 병(200 엔)을 면세하는 쪽이 유리. 남는 700ml 1병 = 140 엔
+            assertThat(total(result, DeclarationScenario.SELF_REPORTED)).isEqualByComparingTo("140");
         }
 
         @Test
@@ -259,7 +261,7 @@ class SeparateLimitCalculationTest {
                 item(1, ItemCategory.LIQUOR).sub("WINE").volume(750).amount("1500").build());
 
             assertThat(rule(result, "JP_LIQUOR").status()).isEqualTo(RuleStatus.INELIGIBLE);
-            assertThat(total(result, DeclarationScenario.SELF_REPORTED)).isEqualByComparingTo("225");
+            assertThat(total(result, DeclarationScenario.SELF_REPORTED)).isEqualByComparingTo("150");
         }
     }
 }

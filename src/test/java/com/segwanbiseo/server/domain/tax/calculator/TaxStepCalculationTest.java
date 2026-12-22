@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.segwanbiseo.server.domain.item.entity.ItemCategory;
+import com.segwanbiseo.server.domain.tax.calculator.allowance.ExcessOnlyStrategy;
+import com.segwanbiseo.server.domain.tax.calculator.tax.RateStepStrategy;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.CalculationRequest;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.TaxableItem;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Comparison;
@@ -152,12 +154,15 @@ class TaxStepCalculationTest {
     }
 
     @Test
-    @DisplayName("아직 전략이 등록되지 않은 세금 계산 방식(구간 세율)은 계산 전에 거부한다")
+    @DisplayName("전략이 등록되지 않은 세금 계산 방식(구간 세율)은 계산 전에 거부한다")
     void rejectsUnsupportedStepType() {
         PolicySnapshot policy = Fixtures.policy(List.of(TaxStep.tiered("DUTY", 10, ItemSelector.all(), List.of(
             new TaxTier(null, new BigDecimal("0.03"))))), Fixtures.krGeneral(Comparison.LTE));
 
-        assertThatThrownBy(() -> calculate(policy))
+        TaxCalculator rateOnly = new TaxCalculator(List.of(new ExcessOnlyStrategy()), List.of(),
+            List.of(new RateStepStrategy()), List.of());
+
+        assertThatThrownBy(() -> rateOnly.calculate(new CalculationRequest(policy, null, List.of(), SELF)))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("지원하지 않는 계산 방식");
     }
 }

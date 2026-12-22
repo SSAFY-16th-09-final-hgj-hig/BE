@@ -38,6 +38,7 @@ import java.util.Set;
  * 3. 측정할 수 없는 물품(예: 용량 미입력)은 면세하지 않고 onExcess 로 넘기며, 판정 불가로 표시한다.
  * 4. 집계 범위별로 사용량을 합해 모든 한도 이내면 전부 면세, 아니면 과세 방식 전략에 맡긴다.
  * 5. 면세되지 않은 몫은 onExcess 에 따라 과세하거나 다음 규칙으로 넘긴다.
+ * 전략이 계산 종료를 알리면(ALL_FULL) 남은 규칙은 적용하지 않고 ALL_FULL_TRIGGERED 경고를 남긴다.
  * 모든 규칙을 적용한 뒤에도 남은 몫은 과세한다 (해당하는 면세 규칙이 없는 물품).
  */
 public class AllowanceEngine {
@@ -57,16 +58,25 @@ public class AllowanceEngine {
     }
 
     public List<RuleEvaluation> evaluate(PolicySnapshot policy, TravelerConditions traveler,
-                                         List<AllocationUnit> units, Comparator<AllocationUnit> deductionOrder) {
-        List<RuleEvaluation> evaluations = policy.allowanceRules().stream()
+                                         List<AllocationUnit> units, Comparator<AllocationUnit> deductionOrder,
+                                         Set<String> warnings) {
+        List<AllowanceRule> rules = policy.allowanceRules().stream()
             .sorted(Comparator.comparingInt(AllowanceRule::order).thenComparing(AllowanceRule::code))
-            .map(rule -> evaluateRule(rule, policy, traveler, units, deductionOrder))
             .toList();
+        List<RuleEvaluation> evaluations = new ArrayList<>();
+        for (AllowanceRule rule : rules) {
+            RuleOutcome outcome = evaluateRule(rule, policy, traveler, units, deductionOrder);
+            evaluations.add(outcome.evaluation());
+            if (outcome.terminated()) {
+                warnings.add("ALL_FULL_TRIGGERED:" + rule.code());
+                break;
+            }
+        }
         units.stream().filter(AllocationUnit::inPool).forEach(AllocationUnit::taxRemaining);
         return evaluations;
     }
 
-    private RuleEvaluation evaluateRule(AllowanceRule rule, PolicySnapshot policy, TravelerConditions traveler,
+    private RuleOutcome evaluateRule(AllowanceRule rule, PolicySnapshot policy, TravelerConditions traveler,
                                         List<AllocationUnit> units, Comparator<AllocationUnit> deductionOrder) {
         Set<String> missing = new LinkedHashSet<>();
         List<LimitMeasure> limits = rule.limits().stream().map(LimitMeasure::of).toList();
@@ -86,15 +96,15 @@ public class AllowanceEngine {
         if (matched.isEmpty()) {
             List<BucketUsage> buckets = isWholeScope(rule.scope())
                 ? List.of(usage(ALL_BUCKET, List.of(), limits, rule)) : List.of();
-            return evaluation(rule, RuleStatus.NO_ITEMS, missing, buckets, false);
+            return RuleOutcome.of(evaluation(rule, RuleStatus.NO_ITEMS, missing, buckets, false));
         }
 
         Set<String> conditionMissing = new LinkedHashSet<>();
         ConditionResult eligibility = conditions.evaluateAll(rule.conditions(), traveler, policy, conditionMissing);
         if (eligibility == ConditionResult.FALSE) {
             matched.forEach(unit -> dispose(unit, rule.onIneligible()));
-            return new RuleEvaluation(rule.code(), RuleStatus.INELIGIBLE, RuleStatus.INELIGIBLE,
-                Set.copyOf(missing), List.of(), false);
+            return RuleOutcome.of(new RuleEvaluation(rule.code(), RuleStatus.INELIGIBLE, RuleStatus.INELIGIBLE,
+                Set.copyOf(missing), List.of(), false));
         }
         missing.addAll(conditionMissing);
 
@@ -120,6 +130,7 @@ public class AllowanceEngine {
         List<BucketUsage> usages = new ArrayList<>();
         boolean exceeded = false;
         boolean approximate = false;
+        boolean terminated = false;
         ExceedStrategy strategy = strategies.get(rule.mode());
         for (Map.Entry<String, List<AllocationUnit>> bucket : buckets.entrySet()) {
             BucketUsage usage = usage(bucket.getKey(), bucket.getValue(), limits, rule);
@@ -129,12 +140,18 @@ public class AllowanceEngine {
                 continue;
             }
             exceeded = true;
-            approximate |= strategy.apply(new ExceedContext(rule, bucket.getValue(), limits, deductionOrder))
-                .approximate();
+            ExceedOutcome outcome = strategy.apply(
+                new ExceedContext(rule, bucket.getValue(), limits, deductionOrder, units));
+            approximate |= outcome.approximate();
+            if (outcome.terminate()) {
+                terminated = true;
+                break;
+            }
             bucket.getValue().stream().filter(AllocationUnit::inPool)
                 .forEach(unit -> dispose(unit, rule.onExcess()));
         }
-        return evaluation(rule, exceeded ? RuleStatus.EXCEEDED : RuleStatus.WITHIN, missing, usages, approximate);
+        RuleStatus computed = exceeded ? RuleStatus.EXCEEDED : RuleStatus.WITHIN;
+        return new RuleOutcome(evaluation(rule, computed, missing, usages, approximate), terminated);
     }
 
     /**
@@ -189,6 +206,13 @@ public class AllowanceEngine {
     private static void dispose(AllocationUnit unit, Disposition disposition) {
         if (disposition == Disposition.TAXABLE) {
             unit.taxRemaining();
+        }
+    }
+
+    private record RuleOutcome(RuleEvaluation evaluation, boolean terminated) {
+
+        static RuleOutcome of(RuleEvaluation evaluation) {
+            return new RuleOutcome(evaluation, false);
         }
     }
 }

@@ -17,7 +17,7 @@ public class RateStepStrategy implements TaxStepStrategy {
     }
 
     @Override
-    public BigDecimal compute(TaxStep step, BigDecimal base, TaxBase taxBase) {
+    public BigDecimal compute(TaxStep step, BigDecimal base, TaxBase taxBase, StepContext context) {
         return base.multiply(step.rate());
     }
 }

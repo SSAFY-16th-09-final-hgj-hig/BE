@@ -125,6 +125,16 @@ public final class AllocationUnit {
     }
 
     /**
+     * 이미 면세된 몫까지 포함해 전부 과세한다 (ALL_FULL)
+     */
+    public void taxEverything() {
+        pool = BigDecimal.ZERO;
+        exempt = BigDecimal.ZERO;
+        taxable = BigDecimal.ONE;
+        exemptedByRules.clear();
+    }
+
+    /**
      * 물품 1개의 측정값. 품목에 값이 없으면 null (개수는 입력이 없으면 1개)
      */
     public BigDecimal measure(MeasureBasis basis) {

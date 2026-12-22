@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,10 +50,11 @@ public class TaxStepEngine {
         return ordered.values().stream().flatMap(List::stream).toList();
     }
 
-    public LineTax compute(List<List<TaxStep>> components, TaxBase base) {
+    public LineTax compute(List<List<TaxStep>> components, TaxBase base, StepContext context) {
         Map<String, BigDecimal> amounts = new LinkedHashMap<>();
+        Set<String> missing = new LinkedHashSet<>();
         if (base.isEmpty()) {
-            return new LineTax(amounts, false);
+            return new LineTax(amounts, false, missing);
         }
         boolean applied = false;
         for (List<TaxStep> candidates : components) {
@@ -66,9 +68,14 @@ public class TaxStepEngine {
                 stepBase = stepBase.add(TaxStep.BASE.equals(ref)
                     ? base.taxableValue() : amounts.getOrDefault(ref, BigDecimal.ZERO));
             }
-            amounts.put(step.component(), strategies.get(step.type()).compute(step, stepBase, base));
+            BigDecimal amount = strategies.get(step.type()).compute(step, stepBase, base, context);
+            if (amount == null) {
+                missing.add(step.component());
+                continue;
+            }
+            amounts.put(step.component(), amount);
         }
-        return new LineTax(amounts, !applied);
+        return new LineTax(amounts, !applied, missing);
     }
 
     private static TaxStep select(List<TaxStep> candidates, TaxBase base) {

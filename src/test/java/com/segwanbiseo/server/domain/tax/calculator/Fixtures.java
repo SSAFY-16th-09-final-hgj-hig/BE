@@ -15,7 +15,9 @@ import com.segwanbiseo.server.domain.tax.calculator.dto.policy.ConditionType;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeclarationScenario;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeductionOrder;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Disposition;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Equivalence;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.ItemSelector;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.MeasureBasis;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RoundingRule;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RuleCondition;
@@ -25,6 +27,7 @@ import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxationMode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -53,7 +56,7 @@ final class Fixtures {
      * - 일반 품목·향수: 간이세율 15%, 의류는 18% (같은 SIMPLE 항목에서 더 구체적인 단계가 우선)
      * - 주류: 관세 30% -> 주세 (과세 가격 + 관세) x 72% (와인 30%) -> 교육세 주세 x 30%
      *   -> 부가세 (과세 가격 + 관세 + 주세 + 교육세) x 10%
-     * - 담배: 이 단계에서는 세율을 넣지 않는다 (세율 미확보 경고 확인용)
+     * - 담배: 궐련만 20개비당 594 원 정액 (시가 등은 세율을 넣지 않아 세율 미확보 경고 확인용으로 쓴다)
      */
     static List<TaxStep> krSteps() {
         ItemSelector liquor = ItemSelector.of(ItemCategory.LIQUOR);
@@ -67,7 +70,9 @@ final class Fixtures {
                 new BigDecimal("0.30"), TaxStep.BASE, "CUSTOMS"),
             TaxStep.rate("EDUCATION_TAX", 30, liquor, new BigDecimal("0.30"), "LIQUOR_TAX"),
             TaxStep.rate("VAT", 40, liquor, new BigDecimal("0.10"), TaxStep.BASE, "CUSTOMS", "LIQUOR_TAX",
-                "EDUCATION_TAX"));
+                "EDUCATION_TAX"),
+            TaxStep.perUnit("TOBACCO_TAX", 10, ItemSelector.of(ItemCategory.TOBACCO).withSubcategories("CIGARETTE"),
+                valueOf(594), MeasureBasis.PIECE, valueOf(20)));
     }
 
     /**
@@ -106,6 +111,28 @@ final class Fixtures {
     }
 
     /**
+     * 한국형 담배 한도: 환산 200 단위 (궐련 1개비 = 1, 시가 1개비 = 4, 파이프 담배 1g = 0.8), 19세 이상, 물품 선택
+     */
+    static AllowanceRule krTobacco() {
+        AllowanceLimit equivalent = new AllowanceLimit(AllowanceUnit.EQUIVALENT, valueOf(200), null, Map.of(
+            "CIGARETTE", new Equivalence(MeasureBasis.PIECE, BigDecimal.ONE),
+            "CIGAR", new Equivalence(MeasureBasis.PIECE, valueOf(4)),
+            "PIPE", new Equivalence(MeasureBasis.MASS_GRAM, new BigDecimal("0.8"))));
+        return new AllowanceRule("KR_TOBACCO", 20, ItemSelector.of(ItemCategory.TOBACCO), List.of(equivalent),
+            AggregationScope.SELECTOR, Comparison.LTE, TaxationMode.ITEM_SELECTION, Disposition.TAXABLE,
+            Disposition.TAXABLE, List.of(RuleCondition.of(ConditionType.MIN_AGE, 19)));
+    }
+
+    /**
+     * 한국형 전체: 주류·담배 별도 한도(초과분은 바로 과세) + 기본 한도
+     */
+    static PolicySnapshot krFull() {
+        return new PolicySnapshot("KR", Set.of("KR"), "USD", "KRW", new RoundingRule(0, RoundingMode.DOWN),
+            DeductionOrder.HIGHEST_RATE_FIRST, List.of(krLiquor(Disposition.TAXABLE), krTobacco(),
+            krGeneral(Comparison.LTE)), krSteps(), krAdjustments());
+    }
+
+    /**
      * 한국형 정책에 주류 별도 한도를 더한 것
      */
     static PolicySnapshot krWithLiquor(Disposition liquorExcess) {
@@ -115,10 +142,17 @@ final class Fixtures {
     }
 
     /**
-     * 일본형 (6단계까지의 기능만): 주류 3병(병당 760ml로 환산, 20세 이상), 일반 품목 20만 엔. 둘 다 물품 선택.
-     * 소액 면세와 주류 정액 세금은 8단계에서 더한다. 여기서는 주류도 15% 세율로 둔다.
+     * 일본형
+     * - 소액 면세: 같은 품목(그룹 키) 합계 1만 엔 이하면 면세. 넘으면 그 품목은 소액 면세에서 빠져 기본 한도로 간다.
+     * - 주류: 3병(병당 760ml로 환산), 20세 이상, 물품 선택. 넘는 병은 리터당 200 엔 정액
+     * - 일반 품목: 20만 엔, 물품 선택. 넘는 물품은 15%
+     *
+     * @param smallItemComparison 소액 면세 기준 비교 (이하 / 미만)
      */
-    static PolicySnapshot jp() {
+    static PolicySnapshot jp(Comparison smallItemComparison) {
+        AllowanceRule small = new AllowanceRule("JP_SMALL_ITEM", 10, ItemSelector.of(ItemCategory.GENERAL),
+            List.of(AllowanceLimit.of(AllowanceUnit.AMOUNT, valueOf(10_000))), AggregationScope.ITEM_GROUP,
+            smallItemComparison, TaxationMode.CATEGORY_FULL, Disposition.NEXT_RULES, Disposition.NEXT_RULES, List.of());
         AllowanceRule liquor = new AllowanceRule("JP_LIQUOR", 20, ItemSelector.of(ItemCategory.LIQUOR),
             List.of(new AllowanceLimit(AllowanceUnit.BOTTLE, valueOf(3), valueOf(760), null)),
             AggregationScope.SELECTOR, Comparison.LTE, TaxationMode.ITEM_SELECTION, Disposition.TAXABLE,
@@ -127,9 +161,15 @@ final class Fixtures {
             List.of(AllowanceLimit.of(AllowanceUnit.AMOUNT, valueOf(200_000))), AggregationScope.SELECTOR,
             Comparison.LTE, TaxationMode.ITEM_SELECTION, Disposition.TAXABLE, Disposition.TAXABLE, List.of());
         List<TaxStep> steps = List.of(
-            TaxStep.rate("SIMPLE", 10, ItemSelector.of(ItemCategory.GENERAL, ItemCategory.LIQUOR), new BigDecimal("0.15")));
+            TaxStep.rate("SIMPLE", 10, ItemSelector.of(ItemCategory.GENERAL), new BigDecimal("0.15")),
+            TaxStep.perUnit("LIQUOR_SIMPLE", 10, ItemSelector.of(ItemCategory.LIQUOR), valueOf(200),
+                MeasureBasis.VOLUME_ML, valueOf(1000)));
         return new PolicySnapshot("JP", Set.of("JP"), "JPY", "JPY", new RoundingRule(0, RoundingMode.DOWN),
-            DeductionOrder.HIGHEST_RATE_FIRST, List.of(liquor, general), steps, List.of());
+            DeductionOrder.HIGHEST_RATE_FIRST, List.of(small, liquor, general), steps, List.of());
+    }
+
+    static PolicySnapshot jp() {
+        return jp(Comparison.LTE);
     }
 
     static TravelerConditions age(Integer years) {
@@ -223,6 +263,11 @@ final class Fixtures {
 
         ItemBuilder volume(long ml) {
             this.volumeMl = valueOf(ml);
+            return this;
+        }
+
+        ItemBuilder mass(long gram) {
+            this.massGram = valueOf(gram);
             return this;
         }
 
