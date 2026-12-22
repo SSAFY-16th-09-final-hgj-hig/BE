@@ -1,5 +1,6 @@
 package com.segwanbiseo.server.domain.trip;
 
+import static com.segwanbiseo.server.global.security.AuthMemberTestSupport.loginAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -24,21 +25,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
-// TODO(#32): X-Member-Id 대신 인증 회원으로 테스트하도록 교체
-@WithMockUser
 @ActiveProfiles("test")
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
 class TripTravelerApiTest {
-
-    private static final String MEMBER_ID_HEADER = "X-Member-Id";
 
     @Autowired
     private MockMvc mockMvc;
@@ -275,14 +271,32 @@ class TripTravelerApiTest {
         assertThat(travelerService.getConditions(me.getId(), tokyo.getId()).residenceCountry()).isEqualTo("KR");
     }
 
+    @Test
+    void 로그인하지_않으면_여행자_조건을_조회_저장할_수_없다() throws Exception {
+        mockMvc.perform(get("/api/v1/trips/{tripId}/traveler", tokyo.getId()))
+            .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/v1/trips/{tripId}/traveler", tokyo.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"entryCountry\":\"KR\"}"))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void X_Member_Id_헤더로_다른_회원의_여행자_조건을_조회할_수_없다() throws Exception {
+        mockMvc.perform(get("/api/v1/trips/{tripId}/traveler", tokyo.getId())
+                .with(loginAs(other))
+                .header("X-Member-Id", me.getId()))
+            .andExpect(status().isNotFound());
+    }
+
     private ResultActions getTraveler(Trip trip, Member member) throws Exception {
         return mockMvc.perform(get("/api/v1/trips/{tripId}/traveler", trip.getId())
-            .header(MEMBER_ID_HEADER, member.getId()));
+            .with(loginAs(member)));
     }
 
     private ResultActions saveTraveler(Trip trip, Member member, String body) throws Exception {
         return mockMvc.perform(put("/api/v1/trips/{tripId}/traveler", trip.getId())
-            .header(MEMBER_ID_HEADER, member.getId())
+            .with(loginAs(member))
             .contentType(MediaType.APPLICATION_JSON)
             .content(body));
     }
