@@ -1,0 +1,97 @@
+package com.segwanbiseo.server.domain.auth.service;
+
+import com.segwanbiseo.server.domain.auth.dto.request.LoginRequest;
+import com.segwanbiseo.server.domain.auth.dto.request.SignupRequest;
+import com.segwanbiseo.server.domain.auth.dto.response.EmailAvailabilityResponse;
+import com.segwanbiseo.server.domain.auth.dto.response.TokenResponse;
+import com.segwanbiseo.server.domain.auth.exception.AuthErrorCode;
+import com.segwanbiseo.server.domain.member.entity.AuthProvider;
+import com.segwanbiseo.server.domain.member.entity.Member;
+import com.segwanbiseo.server.domain.member.repository.MemberRepository;
+import com.segwanbiseo.server.global.exception.GeneralException;
+import com.segwanbiseo.server.global.security.jwt.JwtProvider;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Locale;
+import java.util.UUID;
+
+@Service
+@Transactional(readOnly = true)
+public class AuthServiceImpl implements AuthService {
+
+    private final MemberRepository memberRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtProvider jwtProvider;
+    private final String dummyPasswordHash;  // 더미 해시로 타이밍 공격 방어
+
+    public AuthServiceImpl(MemberRepository memberRepository, PasswordEncoder passwordEncoder, JwtProvider jwtProvider) {
+        this.memberRepository = memberRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtProvider = jwtProvider;
+        this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());  // 더미 해시 계산을 위해 생성자 직접 구현
+    }
+
+    @Override
+    public EmailAvailabilityResponse checkEmailAvailability(String email) {
+        boolean exists = memberRepository.existsByEmail(normalizeEmail(email));
+
+        return new EmailAvailabilityResponse(!exists);
+    }
+
+    @Override
+    @Transactional  // 회원 저장
+    public TokenResponse signup(SignupRequest request) {
+        String email = normalizeEmail(request.email());
+
+        if (memberRepository.existsByEmail(email)) {  // 1차 검사: 일반적인 중복 409
+            throw new GeneralException(AuthErrorCode.DUPLICATED_EMAIL);
+        }
+
+        Member member = Member.builder()
+            .email(email)
+            .passwordHash(passwordEncoder.encode(request.password()))  // 평문 저장 방지
+            .nickname(request.nickname())
+            .authProvider(AuthProvider.LOCAL)
+            .residenceCountry(request.residenceCountry())
+            .preferredCurrency(request.preferredCurrency())
+            .build();
+
+        try {
+            memberRepository.saveAndFlush(member);  // 2차 검사: 동시 가입은 DB 유니크 제약이 방지
+        }
+        catch (DataIntegrityViolationException e) {
+            throw new GeneralException(AuthErrorCode.DUPLICATED_EMAIL);
+        }
+
+        // 가입 후 바로 로그인 처리
+        return TokenResponse.bearer(jwtProvider.createAccessToken(member.getId(), member.getRole()));
+    }
+
+    @Override
+    public TokenResponse login(LoginRequest request) {
+        Member member = memberRepository.findByEmail(normalizeEmail(request.email()))
+            .filter(found -> found.getPasswordHash() != null)  // 소셜 계정은 비밀번호 없음
+            .orElse(null);
+
+        String hash = (member != null) ? member.getPasswordHash() : dummyPasswordHash;  // 회원이 없어도 BCrypt를 한 번 실행 -> 응답 시간으로 가입 여부를 알아낼 수 없게 방어
+        boolean matched = passwordEncoder.matches(request.password(), hash);
+
+        if (member == null || !matched) {  // 없는 이메일과 틀린 비밀번호 구분 안함
+            throw new GeneralException(AuthErrorCode.INVALID_CREDENTIALS);
+        }
+
+        if (member.isWithdrawn()) {  // 비밀번호가 맞은 사람에게만 탈퇴 상태 전달
+            throw new GeneralException(AuthErrorCode.WITHDRAWN_MEMBER);
+        }
+
+        return TokenResponse.bearer(jwtProvider.createAccessToken(member.getId(), member.getRole()));
+    }
+
+    private static String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);  // 앞뒤 공백 제거 +  소문자 통일
+    }
+
+}
