@@ -97,9 +97,8 @@ class AuthApiTest {
             .andReturn().getResponse();
 
         assertTokenCookies(response);
-        String accessToken = response.getCookie("access_token").getValue();
 
-        mockMvc.perform(get("/api/v1/boards").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+        mockMvc.perform(get("/api/v1/boards").cookie(response.getCookie("access_token")))
             .andExpect(status().isOk());  // 가입 -> 토큰 -> 인증까지 확인
 
         Member saved = entityManager.createQuery("select m from Member m where m.email = :email", Member.class)
@@ -158,9 +157,8 @@ class AuthApiTest {
             .andReturn().getResponse();
 
         assertTokenCookies(response);
-        String accessToken = response.getCookie("access_token").getValue();
 
-        mockMvc.perform(get("/api/v1/boards").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+        mockMvc.perform(get("/api/v1/boards").cookie(response.getCookie("access_token")))
             .andExpect(status().isOk());
     }
 

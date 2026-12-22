@@ -6,12 +6,12 @@ import com.segwanbiseo.server.domain.recipient.entity.Recipient;
 import com.segwanbiseo.server.domain.trip.entity.Trip;
 import com.segwanbiseo.server.global.security.jwt.JwtProvider;
 import jakarta.persistence.EntityManager;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,7 +54,7 @@ class MemberIdSpoofingTest {  // X-Member-Id 헤더로 다른 회원을 사칭�
     @Test
     void 헤더에_다른_회원_id를_넣어도_그_회원의_여행을_조회할_수_없다() throws Exception {
         mockMvc.perform(get("/api/v1/trips/{tripId}", otherTrip.getId())
-                .header(HttpHeaders.AUTHORIZATION, bearer(me))
+                .cookie(accessTokenCookie(me))
                 .header(SPOOFED_HEADER, other.getId()))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value("TRIP_404"));
@@ -63,7 +63,7 @@ class MemberIdSpoofingTest {  // X-Member-Id 헤더로 다른 회원을 사칭�
     @Test
     void 헤더에_다른_회원_id를_넣어도_그_회원의_품목을_조회할_수_없다() throws Exception {
         mockMvc.perform(get("/api/v1/trips/{tripId}/items", otherTrip.getId())
-                .header(HttpHeaders.AUTHORIZATION, bearer(me))
+                .cookie(accessTokenCookie(me))
                 .header(SPOOFED_HEADER, other.getId()))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value("TRIP_404"));
@@ -72,7 +72,7 @@ class MemberIdSpoofingTest {  // X-Member-Id 헤더로 다른 회원을 사칭�
     @Test
     void 헤더에_다른_회원_id를_넣어도_내_수취자만_조회된다() throws Exception {
         mockMvc.perform(get("/api/v1/recipients")
-                .header(HttpHeaders.AUTHORIZATION, bearer(me))
+                .cookie(accessTokenCookie(me))
                 .header(SPOOFED_HEADER, other.getId()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.length()").value(1))
@@ -87,8 +87,8 @@ class MemberIdSpoofingTest {  // X-Member-Id 헤더로 다른 회원을 사칭�
             .andExpect(jsonPath("$.code").value("COMMON_401"));
     }
 
-    private String bearer(Member member) {  // 실제 JWT를 발급해 필터까지 검증
-        return "Bearer " + jwtProvider.createAccessToken(member.getId(), member.getRole());
+    private Cookie accessTokenCookie(Member member) {  // 실제 JWT를 발급해 필터까지 검증
+        return new Cookie("access_token", jwtProvider.createAccessToken(member.getId(), member.getRole()));
     }
 
     private Member saveMember(String email, String nickname) {

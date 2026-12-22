@@ -1,20 +1,22 @@
 package com.segwanbiseo.server.global.security.jwt;
 
 import com.segwanbiseo.server.global.security.AuthMember;
+import com.segwanbiseo.server.global.security.cookie.AuthCookieFactory;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.WebUtils;
 
 import java.io.IOException;
 import java.util.List;
@@ -24,7 +26,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {  // 인증 없이 다음 필터로 넘겨서 CustomAuthenticationEntryPoint가 401 응답하도록 구현
 
-    private static final String BEARER_PREFIX = "Bearer ";
     private final JwtProvider jwtProvider;
 
     @Override
@@ -57,14 +58,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {  // 인증 �
         filterChain.doFilter(request, response);  // 토큰 유무와 상관없이 항상 다음 필터로 넘기기
     }
 
-    private String resolveToken(HttpServletRequest request) {  // 헤더에서 토큰만 꺼내기
-        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+    private String resolveToken(HttpServletRequest request) {  // Access Token 쿠키에서만 꺼내기
+        Cookie cookie = WebUtils.getCookie(request, AuthCookieFactory.ACCESS_TOKEN_COOKIE);
 
-        if (header != null && header.startsWith(BEARER_PREFIX)) {
-            return header.substring(BEARER_PREFIX.length());
-        }
-
-        return null;
+        return (cookie != null) ? cookie.getValue() : null;
     }
 
 }
