@@ -36,8 +36,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class TripServiceImpl implements TripService {
 
-    private static final Set<String> ISO_COUNTRY_CODES = Set.of(Locale.getISOCountries());
-
     private final TripRepository tripRepository;
     private final TripReader tripReader;
     private final TripCountryRepository tripCountryRepository;
@@ -121,7 +119,7 @@ public class TripServiceImpl implements TripService {
      */
     private Set<String> validateCountryCodes(List<String> countryCodes) {
         Set<String> uniqueCodes = new LinkedHashSet<>(countryCodes);
-        if (!ISO_COUNTRY_CODES.containsAll(uniqueCodes)) {
+        if (!CountryCodes.areValid(uniqueCodes)) {
             throw new GeneralException(TripErrorCode.INVALID_COUNTRY_CODE);
         }
         return uniqueCodes;
