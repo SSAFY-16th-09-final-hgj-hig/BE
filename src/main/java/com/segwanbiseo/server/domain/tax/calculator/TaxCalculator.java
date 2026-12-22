@@ -14,7 +14,9 @@ import com.segwanbiseo.server.domain.tax.calculator.dto.result.CalculationResult
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.ItemAssessment;
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.RuleEvaluation;
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.RuleStatus;
+import com.segwanbiseo.server.domain.tax.calculator.dto.result.ScenarioSplit;
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.ScenarioTax;
+import com.segwanbiseo.server.domain.tax.calculator.split.TaxSplitter;
 import com.segwanbiseo.server.domain.tax.calculator.support.Decimals;
 import com.segwanbiseo.server.domain.tax.calculator.tax.AdjustmentEngine;
 import com.segwanbiseo.server.domain.tax.calculator.tax.AdjustmentStrategy;
@@ -47,7 +49,7 @@ import org.springframework.stereotype.Component;
  * 2. 한도 규칙을 순서대로 적용해 면세 몫과 과세 몫을 정한다.
  * 3. 품목 행별 과세 몫에 세금 단계를 적용한다.
  * 4. 신고 상황별로 감면·가산을 적용하고 절사 규칙을 마지막에 한 번 적용한다.
- * (수취자 분배는 다음 단계에서 붙는다. 그전까지 분배 결과는 비어 있다.)
+ * 5. 신고 상황별 최종 세액을 수취자별로 분배한다.
  */
 @Component
 public class TaxCalculator {
@@ -55,6 +57,7 @@ public class TaxCalculator {
     private final AllowanceEngine allowanceEngine;
     private final TaxStepEngine stepEngine;
     private final AdjustmentEngine adjustmentEngine;
+    private final TaxSplitter splitter = new TaxSplitter();
     private final PolicyValidator validator;
 
     public TaxCalculator(List<ExceedStrategy> exceedStrategies, List<TaxStepStrategy> stepStrategies,
@@ -104,8 +107,14 @@ public class TaxCalculator {
         }
 
         List<ScenarioTax> scenarios = new ArrayList<>();
+        List<ScenarioSplit> splits = new ArrayList<>();
         for (DeclarationScenario scenario : DeclarationScenario.values()) {
-            scenarios.add(adjustmentEngine.apply(policy, componentTotals, scenario));
+            ScenarioTax scenarioTax = adjustmentEngine.apply(policy, componentTotals, scenario);
+            scenarios.add(scenarioTax);
+            if (request.selfRecipientId() != null) {
+                splits.add(splitter.split(scenario, scenarioTax.total(), assessments, request.selfRecipientId(),
+                    policy.rounding()));
+            }
         }
 
         boolean indeterminate = evaluations.stream().anyMatch(e -> e.status() == RuleStatus.INDETERMINATE)
@@ -115,7 +124,7 @@ public class TaxCalculator {
             .map(line -> line.getFirst().item().itemId())
             .toList();
         return new CalculationResult(policy.jurisdictionCode(), policy.limitCurrency(), policy.taxCurrency(),
-            evaluations, assessments, deductionOrder, scenarios, List.of(), Set.copyOf(warnings), indeterminate);
+            evaluations, assessments, deductionOrder, scenarios, splits, Set.copyOf(warnings), indeterminate);
     }
 
     /**
