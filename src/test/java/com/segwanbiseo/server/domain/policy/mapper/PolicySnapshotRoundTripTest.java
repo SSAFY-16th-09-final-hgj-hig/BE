@@ -41,7 +41,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -107,25 +106,25 @@ class PolicySnapshotRoundTripTest {
             .isEqualTo(expected);
     }
 
+    // 주류 2L·USD 400, 담배 환산 단위, 기본 USD 800, 누적 세금 단계, 신고 조정
     @Test
-    @DisplayName("한국 정책: 주류 2L·USD 400, 담배 환산 단위, 기본 USD 800, 누적 세금 단계, 신고 조정이 그대로 복원된다")
-    void korea() {
+    void 한국_정책을_저장했다가_읽어도_그대로_복원된다() {
         PolicySnapshot source = Fixtures.krFull();
 
         assertSameSnapshot(roundTrip(source), source);
     }
 
+    // 엔화 한도, 소액 면세(같은 품목 그룹), 병 단위(760ml), 리터당 정액세
     @Test
-    @DisplayName("일본 정책: 엔화 한도, 소액 면세(같은 품목 그룹), 병 단위(760ml), 리터당 정액세가 그대로 복원된다")
-    void japan() {
+    void 일본_정책을_저장했다가_읽어도_그대로_복원된다() {
         PolicySnapshot source = Fixtures.jp();
 
         assertSameSnapshot(roundTrip(source), source);
     }
 
+    // 여러 국가 관할, 목록·소수 조건, 도수 선택자, 구간 세율(끝 구간 무제한), 최저한 면제
     @Test
-    @DisplayName("여러 국가 관할, 목록·소수 조건, 도수 선택자, 구간 세율(끝 구간 무제한), 최저한 면제도 복원된다")
-    void edgeValues() {
+    void 여러_국가_관할과_경계값이_있는_정책도_그대로_복원된다() {
         AllowanceRule liquor = new AllowanceRule("EU_SPIRITS", 10,
             new ItemSelector(Set.of(ItemCategory.LIQUOR), Set.of("SPIRIT", "LIQUEUR"), Set.of(), new BigDecimal("22")),
             List.of(new AllowanceLimit(AllowanceUnit.OUNCE, valueOf(34), new BigDecimal("29.5735"), null),
@@ -152,8 +151,7 @@ class PolicySnapshotRoundTripTest {
     }
 
     @Test
-    @DisplayName("관할 단위 값(통화·절사·공제 순서·소속 국가)이 버전과 다르면 저장하지 않는다")
-    void rejectsMismatchedSnapshot() {
+    void 관할_단위_값이_버전과_다르면_저장하지_않는다() {
         PolicySnapshot korea = Fixtures.krFull();
         CustomsJurisdiction kr = jurisdictionRepository.save(CustomsJurisdiction.builder()
             .code("KR").name("대한민국").limitCurrency("USD").taxCurrency("KRW")
@@ -171,8 +169,7 @@ class PolicySnapshotRoundTripTest {
     }
 
     @Test
-    @DisplayName("승인된 버전에는 규칙을 추가할 수 없다 (새 버전을 만든다)")
-    void approvedVersionIsLocked() {
+    void 승인된_버전에는_규칙을_추가할_수_없다() {
         PolicySnapshot korea = Fixtures.krFull();
         roundTrip(korea);
         PolicyVersion approved = policyReader.findApplicableVersion("KR", DAY).orElseThrow();
@@ -184,8 +181,7 @@ class PolicySnapshotRoundTripTest {
     }
 
     @Test
-    @DisplayName("승인 전 버전은 계산용 조회에 나오지 않는다")
-    void draftNotServed() {
+    void 승인_전_버전은_계산용_조회에_나오지_않는다() {
         CustomsJurisdiction jp = jurisdictionRepository.save(CustomsJurisdiction.builder()
             .code("JP").name("일본").limitCurrency("JPY").taxCurrency("JPY")
             .roundingScale(0).roundingMode(RoundingMode.DOWN)

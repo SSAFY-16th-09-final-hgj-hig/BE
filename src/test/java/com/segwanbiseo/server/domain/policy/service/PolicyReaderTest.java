@@ -93,16 +93,14 @@ class PolicyReaderTest {
     class ApplicableVersion {
 
         @Test
-        @DisplayName("승인됐고 시행 중인 버전을 반환한다")
-        void verifiedAndEffective() {
+        void 승인됐고_시행_중인_버전을_반환한다() {
             PolicyVersion version = verified(LocalDate.of(2026, 1, 1), null);
 
             assertThat(applicable(DAY)).contains(version);
         }
 
         @Test
-        @DisplayName("미검증·추출·검토 중인 버전은 반환하지 않는다")
-        void excludesUnapproved() {
+        void 미검증_추출_검토_중인_버전은_반환하지_않는다() {
             draft(LocalDate.of(2026, 1, 1), null);
             draft(LocalDate.of(2026, 1, 1), null).markExtracted();
             draft(LocalDate.of(2026, 1, 1), null).submitForReview();
@@ -111,8 +109,7 @@ class PolicyReaderTest {
         }
 
         @Test
-        @DisplayName("반려된 버전은 반환하지 않는다")
-        void excludesRejected() {
+        void 반려된_버전은_반환하지_않는다() {
             PolicyVersion version = draft(LocalDate.of(2026, 1, 1), null);
             version.submitForReview();
             version.reject(ADMIN, NOW, "원문 불일치");
@@ -121,16 +118,14 @@ class PolicyReaderTest {
         }
 
         @Test
-        @DisplayName("만료된 버전은 시행 기간 안이어도 반환하지 않는다")
-        void excludesExpired() {
+        void 만료된_버전은_시행_기간_안이어도_반환하지_않는다() {
             verified(LocalDate.of(2026, 1, 1), null).expire();
 
             assertThat(applicable(DAY)).isEmpty();
         }
 
         @Test
-        @DisplayName("시행 시작 전이거나 종료 후인 승인 버전은 반환하지 않는다")
-        void excludesOutsidePeriod() {
+        void 시행_시작_전이거나_종료_후인_승인_버전은_반환하지_않는다() {
             verified(LocalDate.of(2027, 1, 1), null);
             verified(LocalDate.of(2025, 1, 1), LocalDate.of(2026, 12, 21));
 
@@ -138,16 +133,14 @@ class PolicyReaderTest {
         }
 
         @Test
-        @DisplayName("시행 종료일 당일까지는 반환한다")
-        void includesLastDay() {
+        void 시행_종료일_당일까지는_반환한다() {
             PolicyVersion version = verified(LocalDate.of(2026, 1, 1), DAY);
 
             assertThat(applicable(DAY)).contains(version);
         }
 
         @Test
-        @DisplayName("기간이 겹치는 승인 버전이 여럿이면 시행 시작일이 가장 늦은 버전을 쓴다")
-        void latestEffectiveWins() {
+        void 기간이_겹치는_승인_버전이_여럿이면_시행_시작일이_가장_늦은_버전을_쓴다() {
             verified(LocalDate.of(2024, 1, 1), null);
             PolicyVersion newer = verified(LocalDate.of(2026, 4, 1), null);
 
@@ -157,8 +150,7 @@ class PolicyReaderTest {
         }
 
         @Test
-        @DisplayName("시행 시작일까지 같으면 버전 번호가 큰 버전을 쓴다")
-        void higherVersionWinsOnTie() {
+        void 시행_시작일까지_같으면_버전_번호가_큰_버전을_쓴다() {
             verified(LocalDate.of(2026, 1, 1), null);
             PolicyVersion second = verified(LocalDate.of(2026, 1, 1), null);
 
@@ -166,8 +158,7 @@ class PolicyReaderTest {
         }
 
         @Test
-        @DisplayName("다른 관할의 버전은 반환하지 않는다")
-        void otherJurisdiction() {
+        void 다른_관할의_버전은_반환하지_않는다() {
             versionService.createDraft("EU", LocalDate.of(2026, 1, 1), null, DeductionOrder.INPUT_ORDER);
             verified(LocalDate.of(2026, 1, 1), null);
 
@@ -180,8 +171,7 @@ class PolicyReaderTest {
     class CreateDraft {
 
         @Test
-        @DisplayName("관할 안에서 버전 번호가 1 부터 차례로 붙는다")
-        void sequentialVersionNo() {
+        void 관할_안에서_버전_번호가_1부터_차례로_붙는다() {
             assertThat(draft(LocalDate.of(2026, 1, 1), null).getVersionNo()).isEqualTo(1);
             assertThat(draft(LocalDate.of(2026, 4, 1), null).getVersionNo()).isEqualTo(2);
             assertThat(versionService.createDraft("EU", LocalDate.of(2026, 1, 1), null,
@@ -189,8 +179,7 @@ class PolicyReaderTest {
         }
 
         @Test
-        @DisplayName("없는 관할이면 404 오류")
-        void unknownJurisdiction() {
+        void 없는_관할이면_404_오류가_발생한다() {
             assertThatThrownBy(() -> versionService.createDraft("XX", DAY, null, DeductionOrder.INPUT_ORDER))
                 .isInstanceOf(GeneralException.class)
                 .extracting(e -> ((GeneralException) e).getErrorCode())
@@ -203,22 +192,19 @@ class PolicyReaderTest {
     class CountryAndCoverage {
 
         @Test
-        @DisplayName("국가 코드로 속한 관할을 찾는다 (FR, DE -> EU)")
-        void countryToJurisdiction() {
+        void 국가_코드로_속한_관할을_찾는다() {
             assertThat(policyReader.findJurisdictionByCountry("FR")).contains(eu);
             assertThat(policyReader.findJurisdictionByCountry("DE")).contains(eu);
             assertThat(policyReader.findJurisdictionByCountry("KR")).contains(kr);
         }
 
         @Test
-        @DisplayName("매핑이 없는 국가는 비어 있다")
-        void unmappedCountry() {
+        void 매핑이_없는_국가는_비어_있다() {
             assertThat(policyReader.findJurisdictionByCountry("BR")).isEmpty();
         }
 
         @Test
-        @DisplayName("등록된 카테고리는 그 지원 수준, 없으면 미지원")
-        void coverage() {
+        void 등록된_카테고리는_그_지원_수준이고_없으면_미지원이다() {
             coverageRepository.save(JurisdictionCoverage.builder()
                 .jurisdiction(kr).category(ItemCategory.LIQUOR).level(CoverageLevel.TAX_CALCULATION).build());
             coverageRepository.save(JurisdictionCoverage.builder()

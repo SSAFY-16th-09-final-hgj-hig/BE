@@ -50,27 +50,23 @@ class PolicyVersionTest {
     class Create {
 
         @Test
-        @DisplayName("새 버전은 미검증 상태로 시작한다")
-        void startsUnverified() {
+        void 새_버전은_미검증_상태로_시작한다() {
             assertThat(draft().getStatus()).isEqualTo(VerificationStatus.UNVERIFIED);
         }
 
         @Test
-        @DisplayName("시행 종료일이 시작일보다 앞서면 만들 수 없다")
-        void rejectsReversedPeriod() {
+        void 시행_종료일이_시작일보다_앞서면_만들_수_없다() {
             assertError(() -> draft(LocalDate.of(2026, 5, 1), LocalDate.of(2026, 4, 30)),
                 PolicyErrorCode.INVALID_EFFECTIVE_PERIOD);
         }
 
         @Test
-        @DisplayName("시행 시작일은 필수다")
-        void requiresEffectiveFrom() {
+        void 시행_시작일은_필수다() {
             assertError(() -> draft(null, null), PolicyErrorCode.INVALID_EFFECTIVE_PERIOD);
         }
 
         @Test
-        @DisplayName("시작일과 종료일이 같은 하루짜리 정책은 만들 수 있다")
-        void allowsSingleDay() {
+        void 시작일과_종료일이_같은_하루짜리_정책은_만들_수_있다() {
             LocalDate day = LocalDate.of(2026, 4, 1);
             assertThat(draft(day, day).isEffectiveOn(day)).isTrue();
         }
@@ -83,22 +79,19 @@ class PolicyVersionTest {
         private final PolicyVersion version = draft(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 3, 31));
 
         @Test
-        @DisplayName("시작일과 종료일 당일을 포함한다")
-        void inclusiveBounds() {
+        void 시작일과_종료일_당일을_포함한다() {
             assertThat(version.isEffectiveOn(LocalDate.of(2026, 1, 1))).isTrue();
             assertThat(version.isEffectiveOn(LocalDate.of(2026, 3, 31))).isTrue();
         }
 
         @Test
-        @DisplayName("기간 밖은 시행 중이 아니다")
-        void outside() {
+        void 기간_밖은_시행_중이_아니다() {
             assertThat(version.isEffectiveOn(LocalDate.of(2025, 12, 31))).isFalse();
             assertThat(version.isEffectiveOn(LocalDate.of(2026, 4, 1))).isFalse();
         }
 
         @Test
-        @DisplayName("종료일이 없으면 시작일 이후 계속 시행 중이다")
-        void openEnded() {
+        void 종료일이_없으면_시작일_이후_계속_시행_중이다() {
             assertThat(draft().isEffectiveOn(LocalDate.of(2099, 1, 1))).isTrue();
         }
     }
@@ -108,8 +101,7 @@ class PolicyVersionTest {
     class Transition {
 
         @Test
-        @DisplayName("공식 원문 입력: 미검증 -> 검토 요청 -> 승인")
-        void officialFlow() {
+        void 공식_원문은_검토_요청을_거쳐_승인된다() {
             PolicyVersion version = draft();
             version.submitForReview();
             version.approve(ADMIN, NOW);
@@ -120,8 +112,7 @@ class PolicyVersionTest {
         }
 
         @Test
-        @DisplayName("외부 수집: 미검증 -> 추출 -> 검토 요청 -> 반려 (사유 저장)")
-        void externalFlowRejected() {
+        void 외부_수집_데이터는_추출과_검토_요청을_거쳐_반려되고_사유가_남는다() {
             PolicyVersion version = draft();
             version.markExtracted();
             version.submitForReview();
@@ -132,8 +123,7 @@ class PolicyVersionTest {
         }
 
         @Test
-        @DisplayName("추출 데이터는 검토 없이 바로 승인할 수 없다")
-        void extractedCannotSkipReview() {
+        void 추출_데이터는_검토_없이_바로_승인할_수_없다() {
             PolicyVersion version = draft();
             version.markExtracted();
 
@@ -141,14 +131,12 @@ class PolicyVersionTest {
         }
 
         @Test
-        @DisplayName("미검증 데이터도 바로 승인할 수 없다")
-        void unverifiedCannotSkipReview() {
+        void 미검증_데이터도_바로_승인할_수_없다() {
             assertError(() -> draft().approve(ADMIN, NOW), PolicyErrorCode.INVALID_STATUS_TRANSITION);
         }
 
         @Test
-        @DisplayName("승인된 버전만 만료할 수 있다")
-        void expireOnlyVerified() {
+        void 승인된_버전만_만료할_수_있다() {
             PolicyVersion version = draft();
             assertError(version::expire, PolicyErrorCode.INVALID_STATUS_TRANSITION);
 
@@ -159,8 +147,7 @@ class PolicyVersionTest {
         }
 
         @Test
-        @DisplayName("반려된 버전은 다시 검토 요청할 수 없다 (새 버전을 만든다)")
-        void rejectedIsFinal() {
+        void 반려된_버전은_다시_검토_요청할_수_없다() {
             PolicyVersion version = draft();
             version.submitForReview();
             version.reject(ADMIN, NOW, null);
@@ -169,8 +156,7 @@ class PolicyVersionTest {
         }
 
         @Test
-        @DisplayName("승인·반려에는 검토자와 시각이 필요하다")
-        void reviewerRequired() {
+        void 승인_반려에는_검토자와_시각이_필요하다() {
             PolicyVersion version = draft();
             version.submitForReview();
 
@@ -186,21 +172,18 @@ class PolicyVersionTest {
 
         @ParameterizedTest
         @EnumSource(value = VerificationStatus.class, names = {"UNVERIFIED", "EXTRACTED", "PENDING_REVIEW"})
-        @DisplayName("승인 전 상태에서는 수정할 수 있다")
-        void editableBeforeApproval(VerificationStatus status) {
+        void 승인_전_상태에서는_수정할_수_있다(VerificationStatus status) {
             assertThat(status.isEditable()).isTrue();
         }
 
         @ParameterizedTest
         @EnumSource(value = VerificationStatus.class, names = {"VERIFIED", "REJECTED", "EXPIRED"})
-        @DisplayName("승인·반려·만료 후에는 수정할 수 없다")
-        void notEditableAfterReview(VerificationStatus status) {
+        void 승인_반려_만료_후에는_수정할_수_없다(VerificationStatus status) {
             assertThat(status.isEditable()).isFalse();
         }
 
         @Test
-        @DisplayName("승인된 버전을 수정하려 하면 새 버전을 만들라는 오류가 난다")
-        void approvedRejectsEdit() {
+        void 승인된_버전을_수정하려_하면_새_버전을_만들라는_오류가_난다() {
             PolicyVersion version = draft();
             version.submitForReview();
             version.approve(ADMIN, NOW);
@@ -214,8 +197,7 @@ class PolicyVersionTest {
     class Sources {
 
         @Test
-        @DisplayName("외부 데이터셋(GAB, Visamundi)만 있으면 승인할 수 없다")
-        void externalOnlyCannotBeApproved() {
+        void 외부_데이터셋_출처만_있으면_승인할_수_없다() {
             PolicyVersion version = draft(LocalDate.of(2026, 1, 1), null);
             PolicySources.add(version, SourceType.GAB);
             PolicySources.add(version, SourceType.VISAMUNDI);
@@ -227,8 +209,7 @@ class PolicyVersionTest {
         }
 
         @Test
-        @DisplayName("출처가 하나도 없으면 승인할 수 없다")
-        void noSourceCannotBeApproved() {
+        void 출처가_하나도_없으면_승인할_수_없다() {
             PolicyVersion version = draft(LocalDate.of(2026, 1, 1), null);
             version.submitForReview();
 
@@ -236,8 +217,7 @@ class PolicyVersionTest {
         }
 
         @Test
-        @DisplayName("승인하면 공식 출처에만 우리 검증일이 기록된다")
-        void approvalMarksOfficialSources() {
+        void 승인하면_공식_출처에만_우리_검증일이_기록된다() {
             PolicyVersion version = draft(LocalDate.of(2026, 1, 1), null);
             PolicySource official = PolicySources.addOfficial(version);
             PolicySource gab = PolicySources.add(version, SourceType.GAB);
@@ -249,8 +229,7 @@ class PolicyVersionTest {
         }
 
         @Test
-        @DisplayName("승인된 버전에는 출처를 추가할 수 없다")
-        void approvedRejectsSource() {
+        void 승인된_버전에는_출처를_추가할_수_없다() {
             PolicyVersion version = draft();
             version.submitForReview();
             version.approve(ADMIN, NOW);
@@ -259,8 +238,7 @@ class PolicyVersionTest {
         }
 
         @Test
-        @DisplayName("다른 버전의 출처는 추가할 수 없다")
-        void rejectsForeignSource() {
+        void 다른_버전의_출처는_추가할_수_없다() {
             PolicyVersion version = draft();
             PolicyVersion other = draft();
             PolicySource foreign = PolicySource.builder()

@@ -20,7 +20,6 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -61,8 +60,7 @@ class RawSourceServiceTest {
     }
 
     @Test
-    @DisplayName("원본을 보관하면 해시·크기·저장 키가 기록되고, 같은 내용을 다시 읽을 수 있다")
-    void captureAndRead() {
+    void 원본을_보관하면_해시_크기_저장_키가_기록되고_같은_내용을_다시_읽을_수_있다() {
         byte[] csv = bytes("pays;alcool\nJapon;3 bouteilles\n");
 
         RawSourceSnapshot snapshot = rawSourceService.capture(SourceType.VISAMUNDI, CSV_URL, "text/csv", csv, FETCHED);
@@ -77,8 +75,7 @@ class RawSourceServiceTest {
     }
 
     @Test
-    @DisplayName("같은 URL 에서 같은 내용을 다시 수집하면 새로 저장하지 않는다")
-    void sameContentIsReused() {
+    void 같은_URL에서_같은_내용을_다시_수집하면_새로_저장하지_않는다() {
         RawSourceSnapshot first = rawSourceService.capture(SourceType.GAB, CSV_URL, "text/csv", bytes("a"), FETCHED);
         RawSourceSnapshot again = rawSourceService.capture(SourceType.GAB, CSV_URL, "text/csv", bytes("a"),
             FETCHED.plusDays(1));
@@ -88,8 +85,7 @@ class RawSourceServiceTest {
     }
 
     @Test
-    @DisplayName("내용이 바뀌면 새 스냅샷으로 보관해 이전 원본도 남는다")
-    void changedContentIsKept() {
+    void 내용이_바뀌면_새_스냅샷으로_보관해_이전_원본도_남는다() {
         RawSourceSnapshot before = rawSourceService.capture(SourceType.GAB, CSV_URL, "text/csv", bytes("v1"), FETCHED);
         RawSourceSnapshot after = rawSourceService.capture(SourceType.GAB, CSV_URL, "text/csv", bytes("v2"),
             FETCHED.plusDays(1));
@@ -101,8 +97,7 @@ class RawSourceServiceTest {
     }
 
     @Test
-    @DisplayName("저장소에 내용이 없으면 404 오류")
-    void missingContent() {
+    void 저장소에_내용이_없으면_404_오류가_발생한다() {
         RawSourceSnapshot orphan = snapshotRepository.save(RawSourceSnapshot.builder()
             .sourceType(SourceType.GAB).url(CSV_URL).contentType("text/csv")
             .contentHash(RawSourceService.sha256(bytes("x"))).sizeBytes(1).storageKey("db:missing")
@@ -115,8 +110,7 @@ class RawSourceServiceTest {
     }
 
     @Test
-    @DisplayName("저장소가 돌려준 내용을 바꿔도 보관된 원본은 바뀌지 않는다")
-    void storageReturnsCopy() {
+    void 저장소가_돌려준_내용을_바꿔도_보관된_원본은_바뀌지_않는다() {
         String key = storage.save(bytes("abc"));
         storage.load(key).orElseThrow()[0] = 'z';
 
@@ -124,8 +118,7 @@ class RawSourceServiceTest {
     }
 
     @Test
-    @DisplayName("정책 출처에 원본 스냅샷을 연결하면 해시·라이선스·확인일이 함께 저장된다")
-    void sourceWithSnapshot() {
+    void 정책_출처에_원본_스냅샷을_연결하면_해시_라이선스_확인일이_함께_저장된다() {
         jurisdictionRepository.save(CustomsJurisdiction.builder()
             .code("JP").name("일본").limitCurrency("JPY").taxCurrency("JPY")
             .roundingScale(0).roundingMode(RoundingMode.DOWN).build());
