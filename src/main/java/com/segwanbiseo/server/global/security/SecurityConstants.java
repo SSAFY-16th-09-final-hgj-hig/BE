@@ -8,7 +8,8 @@ public final class SecurityConstants {
     public static final List<String> PUBLIC_GET_PATHS = List.of(
         "/api/v1/health",
         "/actuator/health",
-        "/api/v1/auth/email-availability"
+        "/api/v1/auth/email-availability",
+        "/api/v1/auth/kakao/login"
     );
 
     // 인증 없이 POST로 열어둘 경로
