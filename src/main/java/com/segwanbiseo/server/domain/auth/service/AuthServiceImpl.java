@@ -3,7 +3,6 @@ package com.segwanbiseo.server.domain.auth.service;
 import com.segwanbiseo.server.domain.auth.dto.request.LoginRequest;
 import com.segwanbiseo.server.domain.auth.dto.request.SignupRequest;
 import com.segwanbiseo.server.domain.auth.dto.response.EmailAvailabilityResponse;
-import com.segwanbiseo.server.domain.auth.dto.response.TokenResponse;
 import com.segwanbiseo.server.domain.auth.exception.AuthErrorCode;
 import com.segwanbiseo.server.domain.member.entity.AuthProvider;
 import com.segwanbiseo.server.domain.member.entity.Member;
@@ -25,12 +24,19 @@ public class AuthServiceImpl implements AuthService {
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
+    private final RefreshTokenService refreshTokenService;
     private final String dummyPasswordHash;  // 더미 해시로 타이밍 공격 방어
 
-    public AuthServiceImpl(MemberRepository memberRepository, PasswordEncoder passwordEncoder, JwtProvider jwtProvider) {
+    public AuthServiceImpl(
+        MemberRepository memberRepository,
+        PasswordEncoder passwordEncoder,
+        JwtProvider jwtProvider,
+        RefreshTokenService refreshTokenService
+    ) {
         this.memberRepository = memberRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtProvider = jwtProvider;
+        this.refreshTokenService = refreshTokenService;
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());  // 더미 해시 계산을 위해 생성자 직접 구현
     }
 
@@ -42,8 +48,8 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    @Transactional  // 회원 저장
-    public TokenResponse signup(SignupRequest request) {
+    @Transactional  // 회원, Refresh Token 저장
+    public AuthTokens signup(SignupRequest request) {
         String email = normalizeEmail(request.email());
 
         if (memberRepository.existsByEmail(email)) {  // 1차 검사: 일반적인 중복 409
@@ -67,11 +73,12 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 가입 후 바로 로그인 처리
-        return TokenResponse.bearer(jwtProvider.createAccessToken(member.getId(), member.getRole()));
+        return issueTokens(member);
     }
 
     @Override
-    public TokenResponse login(LoginRequest request) {
+    @Transactional  // Refresh Token 저장
+    public AuthTokens login(LoginRequest request) {
         Member member = memberRepository.findByEmail(normalizeEmail(request.email()))
             .filter(found -> found.getPasswordHash() != null)  // 소셜 계정은 비밀번호 없음
             .orElse(null);
@@ -87,7 +94,14 @@ public class AuthServiceImpl implements AuthService {
             throw new GeneralException(AuthErrorCode.WITHDRAWN_MEMBER);
         }
 
-        return TokenResponse.bearer(jwtProvider.createAccessToken(member.getId(), member.getRole()));
+        return issueTokens(member);
+    }
+
+    private AuthTokens issueTokens(Member member) {
+        String accessToken = jwtProvider.createAccessToken(member.getId(), member.getRole());
+        String refreshToken = refreshTokenService.issue(member);
+
+        return new AuthTokens(accessToken, refreshToken);
     }
 
     private static String normalizeEmail(String email) {

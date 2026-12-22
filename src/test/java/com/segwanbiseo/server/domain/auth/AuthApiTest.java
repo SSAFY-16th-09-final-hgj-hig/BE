@@ -11,6 +11,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -88,14 +89,15 @@ class AuthApiTest {
 
     @Test
     void 회원가입하면_발급된_토큰으로_바로_보호된_API에_접근할_수_있다() throws Exception {
-        String body = mockMvc.perform(post(SIGNUP_URL)
+        MockHttpServletResponse response = mockMvc.perform(post(SIGNUP_URL)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(signupJson("new@test.com", "Passw0rd!", "Passw0rd!")))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.result.tokenType").value("Bearer"))
-            .andReturn().getResponse().getContentAsString();
+            .andExpect(jsonPath("$.result").doesNotExist())  // 토큰은 본문에 넣지 않기
+            .andReturn().getResponse();
 
-        String accessToken = JsonPath.read(body, "$.result.accessToken");
+        assertTokenCookies(response);
+        String accessToken = response.getCookie("access_token").getValue();
 
         mockMvc.perform(get("/api/v1/boards").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
             .andExpect(status().isOk());  // 가입 -> 토큰 -> 인증까지 확인
@@ -148,13 +150,15 @@ class AuthApiTest {
     void 가입한_계정으로_로그인하면_발급된_토큰으로_보호된_API에_접근할_수_있다() throws Exception {
         saveLocalMember("me@test.com", "Passw0rd!");
 
-        String body = mockMvc.perform(post(LOGIN_URL)
+        MockHttpServletResponse response = mockMvc.perform(post(LOGIN_URL)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(loginJson("me@test.com", "Passw0rd!")))
             .andExpect(status().isOk())
-            .andReturn().getResponse().getContentAsString();
+            .andExpect(jsonPath("$.result").doesNotExist())
+            .andReturn().getResponse();
 
-        String accessToken = JsonPath.read(body, "$.result.accessToken");
+        assertTokenCookies(response);
+        String accessToken = response.getCookie("access_token").getValue();
 
         mockMvc.perform(get("/api/v1/boards").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
             .andExpect(status().isOk());
@@ -207,6 +211,14 @@ class AuthApiTest {
                 .content(loginJson("social@test.com", "Passw0rd!")))
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.code").value("AUTH_401"));
+    }
+
+    private void assertTokenCookies(MockHttpServletResponse response) {  // 실제 Set-Cookie 헤더의 보안 속성도 확인
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
+            .hasSize(2)
+            .allSatisfy(cookie -> assertThat(cookie).contains("HttpOnly", "Secure", "SameSite=Lax"))
+            .anySatisfy(cookie -> assertThat(cookie).startsWith("access_token=").contains("Path=/;"))
+            .anySatisfy(cookie -> assertThat(cookie).startsWith("refresh_token=").contains("Path=/api/v1/auth;"));
     }
 
     private Member saveLocalMember(String email, String rawPassword) {  // 진짜 BCrypt 해시로 저장

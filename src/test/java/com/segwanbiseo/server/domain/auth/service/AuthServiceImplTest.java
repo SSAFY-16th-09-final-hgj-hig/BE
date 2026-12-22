@@ -2,7 +2,6 @@ package com.segwanbiseo.server.domain.auth.service;
 
 import com.segwanbiseo.server.domain.auth.dto.request.LoginRequest;
 import com.segwanbiseo.server.domain.auth.dto.request.SignupRequest;
-import com.segwanbiseo.server.domain.auth.dto.response.TokenResponse;
 import com.segwanbiseo.server.domain.auth.exception.AuthErrorCode;
 import com.segwanbiseo.server.domain.member.entity.AuthProvider;
 import com.segwanbiseo.server.domain.member.entity.Member;
@@ -41,6 +40,9 @@ class AuthServiceImplTest {
     @Mock
     private JwtProvider jwtProvider;
 
+    @Mock
+    private RefreshTokenService refreshTokenService;
+
     @InjectMocks
     private AuthServiceImpl authService;
 
@@ -70,8 +72,9 @@ class AuthServiceImplTest {
         given(memberRepository.existsByEmail("new@test.com")).willReturn(false);
         given(passwordEncoder.encode("Passw0rd!")).willReturn("{bcrypt}hashed");
         given(jwtProvider.createAccessToken(any(), eq(Role.ROLE_USER))).willReturn("access-token");
+        given(refreshTokenService.issue(any())).willReturn("refresh-token");
 
-        TokenResponse response = authService.signup(signupRequest(" New@Test.com "));
+        AuthTokens tokens = authService.signup(signupRequest(" New@Test.com "));
 
         ArgumentCaptor<Member> captor = ArgumentCaptor.forClass(Member.class);
         verify(memberRepository).saveAndFlush(captor.capture());  // 저장하려던 Member를 붙잡아서 확인
@@ -80,8 +83,8 @@ class AuthServiceImplTest {
         assertThat(saved.getEmail()).isEqualTo("new@test.com");
         assertThat(saved.getPasswordHash()).isEqualTo("{bcrypt}hashed");  // 평문 저장 방지
         assertThat(saved.getAuthProvider()).isEqualTo(AuthProvider.LOCAL);
-        assertThat(response.accessToken()).isEqualTo("access-token");
-        assertThat(response.tokenType()).isEqualTo("Bearer");
+        assertThat(tokens.accessToken()).isEqualTo("access-token");
+        assertThat(tokens.refreshToken()).isEqualTo("refresh-token");
     }
 
     @Test
@@ -116,10 +119,12 @@ class AuthServiceImplTest {
         given(memberRepository.findByEmail("me@test.com")).willReturn(Optional.of(member));
         given(passwordEncoder.matches("Passw0rd!", "{bcrypt}hashed")).willReturn(true);
         given(jwtProvider.createAccessToken(any(), eq(Role.ROLE_USER))).willReturn("access-token");
+        given(refreshTokenService.issue(any())).willReturn("refresh-token");
 
-        TokenResponse response = authService.login(new LoginRequest(" Me@Test.com ", "Passw0rd!"));  // 정규화 확인
+        AuthTokens tokens = authService.login(new LoginRequest(" Me@Test.com ", "Passw0rd!"));  // 정규화 확인
 
-        assertThat(response.accessToken()).isEqualTo("access-token");
+        assertThat(tokens.accessToken()).isEqualTo("access-token");
+        assertThat(tokens.refreshToken()).isEqualTo("refresh-token");
     }
 
     @Test
@@ -131,6 +136,7 @@ class AuthServiceImplTest {
             .hasFieldOrPropertyWithValue("errorCode", AuthErrorCode.INVALID_CREDENTIALS);
 
         verify(passwordEncoder).matches(eq("Passw0rd!"), any());  // 타이밍 공격 대비 (더미 해시)
+        verify(refreshTokenService, never()).issue(any());  // 로그인 실패 시 토큰 발급 안 함
     }
 
     @Test
@@ -143,6 +149,8 @@ class AuthServiceImplTest {
         assertThatThrownBy(() -> authService.login(new LoginRequest("me@test.com", "Passw0rd!")))
             .isInstanceOf(GeneralException.class)
             .hasFieldOrPropertyWithValue("errorCode", AuthErrorCode.WITHDRAWN_MEMBER);
+
+        verify(refreshTokenService, never()).issue(any());  // 로그인 실패 시 토큰 발급 안 함
     }
 
     @Test
@@ -167,4 +175,3 @@ class AuthServiceImplTest {
     }
 
 }
-
