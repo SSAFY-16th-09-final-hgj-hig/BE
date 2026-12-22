@@ -26,3 +26,6 @@ exchange:
     enabled: false  # 테스트 중 외부 API 를 부르지 않는다
   kcs:
     service-key:
+
+cors:
+  allowed-origins: http://localhost:5173
