@@ -1,8 +1,12 @@
 package com.segwanbiseo.server.domain.item.dto.request;
 
+import com.segwanbiseo.server.domain.item.entity.ItemAttributes;
 import com.segwanbiseo.server.domain.item.entity.ItemCategory;
+import com.segwanbiseo.server.domain.item.entity.ItemSubcategory;
 import com.segwanbiseo.server.domain.item.entity.PurchaseChannel;
+import com.segwanbiseo.server.domain.item.entity.TaxClass;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
@@ -47,10 +51,38 @@ public record ItemRequest(
     @Max(value = 999, message = "수량은 999 이하여야 합니다.")
     Integer quantity,
 
-    @Schema(description = "용량(ml). 주류·향수는 필수", example = "750")
+    @Schema(description = "단위(1개)당 용량(ml). 주류·향수는 필수. 750ml 2병이면 quantity 2, volumeMl 750", example = "750")
     @DecimalMin(value = "0", inclusive = false, message = "용량은 0보다 커야 합니다.")
     @Digits(integer = 8, fraction = 2, message = "용량은 정수 8자리, 소수점 2자리 이하여야 합니다.")
     BigDecimal volumeMl,
+
+    @Schema(description = "세부 분류 (주류: SPIRIT/WINE/BEER/OTHER_LIQUOR, 담배: CIGARETTE/CIGAR/HEATED/LIQUID/OTHER_TOBACCO)",
+        example = "SPIRIT")
+    ItemSubcategory subcategory,
+
+    @Schema(description = "알코올 도수(%). 주류만", example = "40")
+    @DecimalMin(value = "0", inclusive = false, message = "도수는 0보다 커야 합니다.")
+    @DecimalMax(value = "100", message = "도수는 100 이하여야 합니다.")
+    @Digits(integer = 3, fraction = 2, message = "도수는 소수점 2자리 이하여야 합니다.")
+    BigDecimal alcoholPercent,
+
+    @Schema(description = "단위(1개)당 중량(g)", example = "50")
+    @DecimalMin(value = "0", inclusive = false, message = "중량은 0보다 커야 합니다.")
+    @Digits(integer = 8, fraction = 2, message = "중량은 정수 8자리, 소수점 2자리 이하여야 합니다.")
+    BigDecimal massGram,
+
+    @Schema(description = "단위(1개)당 개비 수. 담배만 (1갑 20, 1보루 200)", example = "200")
+    @Min(value = 1, message = "개비 수는 1 이상이어야 합니다.")
+    @Max(value = 10000, message = "개비 수는 10000 이하여야 합니다.")
+    Integer piecesPerUnit,
+
+    @Schema(description = "동일 품목 그룹 키 (생략하면 품목명으로 묶음). 이름이 달라도 같은 물건이면 같은 값을 넣는다",
+        example = "도쿄 바나나")
+    @Size(max = 100, message = "그룹 키는 100자 이하여야 합니다.")
+    String groupKey,
+
+    @Schema(description = "세율 분류. 일반 품목만", example = "CLOTHING")
+    TaxClass taxClass,
 
     @Schema(description = "구매처", example = "DUTY_FREE")
     @NotNull(message = "구매처는 필수입니다.")
@@ -66,5 +98,9 @@ public record ItemRequest(
 
     public int quantityOrDefault() {
         return quantity == null ? 1 : quantity;
+    }
+
+    public ItemAttributes attributes() {
+        return new ItemAttributes(subcategory, alcoholPercent, massGram, piecesPerUnit, groupKey, taxClass);
     }
 }

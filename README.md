@@ -8,6 +8,7 @@
 - Spring Boot 4.1
 - Spring MVC, Spring Data JPA, Bean Validation
 - MySQL 8.4 (테스트: H2)
+- Spring AI 2.0, PostgreSQL + PGVector (규정 검색 RAG, 선택)
 - SpringDoc OpenAPI (Swagger UI)
 - Gradle
 
@@ -41,13 +42,32 @@ docker compose -f docker-compose.local.yml --env-file .env up -d
 
 기본 프로필은 `local`이며, 루트의 `.env`를 자동으로 읽습니다.
 
+### 4. (선택) 규정 검색 RAG 켜기
+
+RAG는 기본으로 꺼져 있어, 쓰지 않으면 아래 설정과 PGVector 없이도 서버가 실행됩니다.
+
+1. `.env`에 `RAG_ENABLED=true`, `PGVECTOR_PASSWORD`(로컬용으로 새로 정함), `GMS_API_KEY`(SSAFY GMS 키)를 채웁니다.
+2. PGVector를 실행합니다.
+
+    ```bash
+    docker compose -f docker-compose.local.yml --env-file .env --profile rag up -d
+    ```
+
+3. 서버를 실행하면 `src/main/resources/rag/regulations`의 규정 문서 중 바뀐 것만 색인합니다.
+
 ## 테스트
 
 ```bash
 ./gradlew test
 ```
 
-테스트는 `test` 프로필과 H2 인메모리 DB(MySQL 모드)로 실행되므로 MySQL 없이 돌아갑니다.
+테스트는 `test` 프로필과 H2 인메모리 DB(MySQL 모드)로 실행되므로 MySQL 없이 돌아갑니다. RAG 통합 테스트는 Docker가 켜져 있을 때만 PGVector 컨테이너로 실행되고, 꺼져 있으면 건너뜁니다.
+
+규정 문서나 청크 설정을 바꿨을 때는 실제 임베딩 API로 검색 품질을 측정합니다. (RAG를 켠 `.env`와 PGVector 필요)
+
+```bash
+./gradlew ragEval
+```
 
 ## API 문서
 
@@ -279,3 +299,7 @@ throw new GeneralException(MemberErrorCode.MEMBER_NOT_FOUND);
 
 - `.editorconfig`를 따릅니다. (UTF-8, LF, 들여쓰기 4칸 / yaml·json 2칸)
 - 테스트 메서드 이름은 한글로 동작을 설명합니다. (예: `존재하지_않는_회원을_조회하면_예외가_발생한다`)
+
+## 문서
+
+- [여행자와 수취자](docs/traveler-and-recipient.md): 면세 한도 판정 기준(여행자)과 세액 분배 기준(수취자)의 차이, 엔진 입력 변환 규칙

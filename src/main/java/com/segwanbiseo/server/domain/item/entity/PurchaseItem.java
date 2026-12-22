@@ -67,9 +67,34 @@ public class PurchaseItem extends BaseEntity {
     @Column(nullable = false)
     private int quantity;
 
-    // 주류/향수는 필수
+    // 단위(1개)당 용량 ml. 주류·향수는 필수 (예: 750ml 2병이면 quantity 2, volumeMl 750)
     @Column(precision = 10, scale = 2)
     private BigDecimal volumeMl;
+
+    // 세부 분류 (주류·담배)
+    @Enumerated(EnumType.STRING)
+    @Column(columnDefinition = "varchar(20)")
+    private ItemSubcategory subcategory;
+
+    // 알코올 도수 % (주류)
+    @Column(precision = 5, scale = 2)
+    private BigDecimal alcoholPercent;
+
+    // 단위당 중량 g (기타 담배 250g 등)
+    @Column(precision = 10, scale = 2)
+    private BigDecimal massGram;
+
+    // 단위당 개비 수 (담배 1보루 = 200개비)
+    private Integer piecesPerUnit;
+
+    // 동일 품목 그룹 키를 직접 지정한 경우만 저장 (없으면 품목명을 정규화해 쓴다)
+    @Column(length = 100)
+    private String groupKey;
+
+    // 세율 분류 (일반 품목)
+    @Enumerated(EnumType.STRING)
+    @Column(columnDefinition = "varchar(30)")
+    private TaxClass taxClass;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, columnDefinition = "varchar(20)")
@@ -83,7 +108,7 @@ public class PurchaseItem extends BaseEntity {
     private PurchaseItem(Trip trip, Recipient recipient, Receipt receipt, String itemName,
                          ItemCategory category, String currency, BigDecimal unitPrice, int quantity,
                          BigDecimal volumeMl, PurchaseChannel purchaseChannel, LocalDate purchaseDate,
-                         String memo) {
+                         String memo, ItemAttributes attributes) {
         this.trip = trip;
         this.recipient = recipient;
         this.receipt = receipt;
@@ -96,6 +121,7 @@ public class PurchaseItem extends BaseEntity {
         this.purchaseChannel = purchaseChannel;
         this.purchaseDate = purchaseDate;
         this.memo = memo;
+        applyAttributes(attributes);
     }
 
     /**
@@ -114,7 +140,8 @@ public class PurchaseItem extends BaseEntity {
      */
     public void update(Recipient recipient, String itemName, ItemCategory category, String currency,
                        BigDecimal unitPrice, int quantity, BigDecimal volumeMl,
-                       PurchaseChannel purchaseChannel, LocalDate purchaseDate, String memo) {
+                       PurchaseChannel purchaseChannel, LocalDate purchaseDate, String memo,
+                       ItemAttributes attributes) {
         this.recipient = recipient;
         this.itemName = itemName;
         this.category = category;
@@ -125,5 +152,27 @@ public class PurchaseItem extends BaseEntity {
         this.purchaseChannel = purchaseChannel;
         this.purchaseDate = purchaseDate;
         this.memo = memo;
+        applyAttributes(attributes);
+    }
+
+    /**
+     * 같은 품목끼리 합산할 때 쓰는 키 (일본 소액 면세 "1품목마다" 등). 직접 지정하지 않았으면 품목명을 정규화한다.
+     */
+    public String getEffectiveGroupKey() {
+        return groupKey != null ? groupKey : GroupKeys.normalize(itemName);
+    }
+
+    public ItemAttributes getAttributes() {
+        return new ItemAttributes(subcategory, alcoholPercent, massGram, piecesPerUnit, groupKey, taxClass);
+    }
+
+    private void applyAttributes(ItemAttributes attributes) {
+        ItemAttributes values = attributes == null ? ItemAttributes.none() : attributes;
+        this.subcategory = values.subcategory();
+        this.alcoholPercent = values.alcoholPercent();
+        this.massGram = values.massGram();
+        this.piecesPerUnit = values.piecesPerUnit();
+        this.groupKey = values.groupKey() == null ? null : GroupKeys.normalize(values.groupKey());
+        this.taxClass = values.taxClass();
     }
 }

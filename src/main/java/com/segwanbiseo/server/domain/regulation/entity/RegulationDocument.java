@@ -66,6 +66,15 @@ public class RegulationDocument extends BaseTimeEntity {
         this.chunkCount = 0;
     }
 
+    /**
+     * 정제 문서가 바뀌어 다시 색인할 때 분류 정보를 맞추고 상태를 INDEXING 으로 되돌린다.
+     */
+    public void restartIndexing(RegulationCategory category, String countryCode) {
+        this.category = category;
+        this.countryCode = countryCode;
+        this.indexStatus = IndexStatus.INDEXING;
+    }
+
     public void completeIndexing(int chunkCount) {
         this.indexStatus = IndexStatus.INDEXED;
         this.chunkCount = chunkCount;

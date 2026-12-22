@@ -1,5 +1,6 @@
 package com.segwanbiseo.server.domain.item;
 
+import static com.segwanbiseo.server.global.security.AuthMemberTestSupport.loginAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -23,20 +24,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-// TODO: JWT 필터 도입 후 X-Member-Id 대신 인증 회원으로 테스트하도록 교체
-@WithMockUser  // Security 적용으로 인증이 필요해져 인증된 사용자로 실행 (회원 구분은 X-Member-Id 헤더)
 @ActiveProfiles("test")
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
 class ItemApiTest {
-
-    private static final String MEMBER_ID_HEADER = "X-Member-Id";
 
     @Autowired
     private MockMvc mockMvc;
@@ -67,7 +63,7 @@ class ItemApiTest {
              "purchaseDate":"2026-12-25","memo":"아빠 선물"}
             """.formatted(mom.getId()));
 
-        mockMvc.perform(get("/api/v1/items/{itemId}", itemId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/items/{itemId}", itemId).with(loginAs(me)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.tripId").value(myTrip.getId()))
             .andExpect(jsonPath("$.result.recipientId").value(mom.getId()))
@@ -88,13 +84,13 @@ class ItemApiTest {
     void 수취자와_수량을_생략하면_본인_수취자와_수량_1로_저장한다() throws Exception {
         Long itemId = createItem(myTrip, generalItem("키링"));
 
-        mockMvc.perform(get("/api/v1/items/{itemId}", itemId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/items/{itemId}", itemId).with(loginAs(me)))
             .andExpect(jsonPath("$.result.recipientName").value("본인"))
             .andExpect(jsonPath("$.result.quantity").value(1));
 
         // 본인 수취자는 하나만 만들어진다
         createItem(myTrip, generalItem("자석"));
-        mockMvc.perform(get("/api/v1/recipients").header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/recipients").with(loginAs(me)))
             .andExpect(jsonPath("$.result.length()").value(2));
     }
 
@@ -102,7 +98,7 @@ class ItemApiTest {
     void 주류와_향수는_용량이_없으면_등록할_수_없다() throws Exception {
         for (String category : new String[]{"LIQUOR", "PERFUME"}) {
             mockMvc.perform(post("/api/v1/trips/{tripId}/items", myTrip.getId())
-                    .header(MEMBER_ID_HEADER, me.getId())
+                    .with(loginAs(me))
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""
                         {"itemName":"상품","category":"%s","currency":"USD","unitPrice":10,"purchaseChannel":"LOCAL"}
@@ -115,7 +111,7 @@ class ItemApiTest {
     @Test
     void 존재하지_않는_통화면_400을_반환한다() throws Exception {
         mockMvc.perform(post("/api/v1/trips/{tripId}/items", myTrip.getId())
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"itemName":"상품","category":"GENERAL","currency":"ABC","unitPrice":10,"purchaseChannel":"LOCAL"}
@@ -145,7 +141,7 @@ class ItemApiTest {
         };
         for (String body : invalidBodies) {
             mockMvc.perform(post("/api/v1/trips/{tripId}/items", myTrip.getId())
-                    .header(MEMBER_ID_HEADER, me.getId())
+                    .with(loginAs(me))
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(body))
                 .andExpect(status().isBadRequest())
@@ -158,7 +154,7 @@ class ItemApiTest {
         Recipient othersRecipient = saveRecipient(other, "남의 엄마");
 
         mockMvc.perform(post("/api/v1/trips/{tripId}/items", myTrip.getId())
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"recipientId":%d,"itemName":"상품","category":"GENERAL","currency":"USD","unitPrice":10,"purchaseChannel":"LOCAL"}
@@ -170,13 +166,13 @@ class ItemApiTest {
     @Test
     void 다른_회원의_여행에는_품목을_등록하거나_조회할_수_없다() throws Exception {
         mockMvc.perform(post("/api/v1/trips/{tripId}/items", otherTrip.getId())
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(generalItem("상품")))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value("TRIP_404"));
 
-        mockMvc.perform(get("/api/v1/trips/{tripId}/items", otherTrip.getId()).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips/{tripId}/items", otherTrip.getId()).with(loginAs(me)))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value("TRIP_404"));
     }
@@ -194,20 +190,20 @@ class ItemApiTest {
             """);
         createItem(otherTrip, other, generalItem("남의 여행 품목"));
 
-        mockMvc.perform(get("/api/v1/trips/{tripId}/items", myTrip.getId()).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips/{tripId}/items", myTrip.getId()).with(loginAs(me)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.length()").value(3))
             .andExpect(jsonPath("$.result[0].itemName").value("위스키"))
             .andExpect(jsonPath("$.result[2].itemName").value("향수"));
 
         mockMvc.perform(get("/api/v1/trips/{tripId}/items", myTrip.getId())
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .param("recipientId", mom.getId().toString())
                 .param("currency", "JPY"))
             .andExpect(jsonPath("$.result.length()").value(2));
 
         mockMvc.perform(get("/api/v1/trips/{tripId}/items", myTrip.getId())
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .param("purchaseChannel", "DUTY_FREE")
                 .param("category", "PERFUME"))
             .andExpect(jsonPath("$.result.length()").value(1))
@@ -218,7 +214,7 @@ class ItemApiTest {
     @Test
     void 잘못된_필터_값이면_400을_반환한다() throws Exception {
         mockMvc.perform(get("/api/v1/trips/{tripId}/items", myTrip.getId())
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .param("category", "FOOD"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("COMMON_400_4"));
@@ -231,7 +227,7 @@ class ItemApiTest {
             """.formatted(mom.getId()));
 
         mockMvc.perform(put("/api/v1/items/{itemId}", itemId)
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"itemName":"티셔츠","category":"GENERAL","currency":"USD","unitPrice":30,"quantity":3,"purchaseChannel":"LOCAL"}
@@ -239,7 +235,7 @@ class ItemApiTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.result.itemId").value(itemId));
 
-        mockMvc.perform(get("/api/v1/items/{itemId}", itemId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/items/{itemId}", itemId).with(loginAs(me)))
             .andExpect(jsonPath("$.result.itemName").value("티셔츠"))
             .andExpect(jsonPath("$.result.category").value("GENERAL"))
             .andExpect(jsonPath("$.result.currency").value("USD"))
@@ -254,7 +250,7 @@ class ItemApiTest {
         Long itemId = createItem(myTrip, generalItem("키링"));
 
         mockMvc.perform(put("/api/v1/items/{itemId}", itemId)
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"itemName":"향수","category":"PERFUME","currency":"USD","unitPrice":80,"purchaseChannel":"DUTY_FREE"}
@@ -262,7 +258,7 @@ class ItemApiTest {
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("ITEM_400"));
 
-        mockMvc.perform(get("/api/v1/items/{itemId}", itemId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/items/{itemId}", itemId).with(loginAs(me)))
             .andExpect(jsonPath("$.result.itemName").value("키링"));
     }
 
@@ -270,17 +266,17 @@ class ItemApiTest {
     void 다른_회원의_품목은_조회_수정_삭제할_수_없다() throws Exception {
         Long othersItemId = createItem(otherTrip, other, generalItem("남의 품목"));
 
-        mockMvc.perform(get("/api/v1/items/{itemId}", othersItemId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/items/{itemId}", othersItemId).with(loginAs(me)))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value("ITEM_404"));
 
         mockMvc.perform(put("/api/v1/items/{itemId}", othersItemId)
-                .header(MEMBER_ID_HEADER, me.getId())
+                .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(generalItem("바꿔치기")))
             .andExpect(status().isNotFound());
 
-        mockMvc.perform(delete("/api/v1/items/{itemId}", othersItemId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(delete("/api/v1/items/{itemId}", othersItemId).with(loginAs(me)))
             .andExpect(status().isNotFound());
 
         assertThat(em.find(PurchaseItem.class, othersItemId).getItemName()).isEqualTo("남의 품목");
@@ -291,15 +287,15 @@ class ItemApiTest {
     void 품목을_삭제하면_목록에서_빠지고_다시_조회하면_404를_반환한다() throws Exception {
         Long itemId = createItem(myTrip, generalItem("키링"));
 
-        mockMvc.perform(delete("/api/v1/items/{itemId}", itemId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(delete("/api/v1/items/{itemId}", itemId).with(loginAs(me)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.isSuccess").value(true));
 
-        mockMvc.perform(get("/api/v1/trips/{tripId}/items", myTrip.getId()).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/trips/{tripId}/items", myTrip.getId()).with(loginAs(me)))
             .andExpect(jsonPath("$.result.length()").value(0));
-        mockMvc.perform(get("/api/v1/items/{itemId}", itemId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(get("/api/v1/items/{itemId}", itemId).with(loginAs(me)))
             .andExpect(status().isNotFound());
-        mockMvc.perform(delete("/api/v1/items/{itemId}", itemId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(delete("/api/v1/items/{itemId}", itemId).with(loginAs(me)))
             .andExpect(status().isNotFound());
 
         em.flush();
@@ -313,15 +309,128 @@ class ItemApiTest {
             {"recipientId":%d,"itemName":"과자","category":"GENERAL","currency":"JPY","unitPrice":500,"purchaseChannel":"LOCAL"}
             """.formatted(mom.getId()));
 
-        mockMvc.perform(delete("/api/v1/recipients/{recipientId}", mom.getId()).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(delete("/api/v1/recipients/{recipientId}", mom.getId()).with(loginAs(me)))
             .andExpect(status().isConflict());
 
-        mockMvc.perform(delete("/api/v1/items/{itemId}", itemId).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(delete("/api/v1/items/{itemId}", itemId).with(loginAs(me)))
             .andExpect(status().isOk());
         em.flush();
 
-        mockMvc.perform(delete("/api/v1/recipients/{recipientId}", mom.getId()).header(MEMBER_ID_HEADER, me.getId()))
+        mockMvc.perform(delete("/api/v1/recipients/{recipientId}", mom.getId()).with(loginAs(me)))
             .andExpect(status().isOk());
+    }
+
+    @Test
+    void 로그인하지_않으면_품목_목록을_조회할_수_없다() throws Exception {
+        mockMvc.perform(get("/api/v1/trips/{tripId}/items", myTrip.getId()))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("COMMON_401"));
+    }
+
+    @Test
+    void 계산용_속성을_함께_등록하고_조회할_수_있다() throws Exception {
+        Long liquorId = createItem(myTrip, """
+            {"itemName":"야마자키 12년","category":"LIQUOR","currency":"JPY","unitPrice":15000,"quantity":2,
+             "volumeMl":700,"subcategory":"SPIRIT","alcoholPercent":43,"purchaseChannel":"DUTY_FREE"}
+            """);
+        Long tobaccoId = createItem(myTrip, """
+            {"itemName":"말보로 1보루","category":"TOBACCO","currency":"JPY","unitPrice":6000,
+             "subcategory":"CIGARETTE","piecesPerUnit":200,"purchaseChannel":"DUTY_FREE"}
+            """);
+        Long coatId = createItem(myTrip, """
+            {"itemName":"코트","category":"GENERAL","currency":"JPY","unitPrice":30000,"taxClass":"CLOTHING",
+             "massGram":1200,"purchaseChannel":"LOCAL"}
+            """);
+
+        mockMvc.perform(get("/api/v1/items/{itemId}", liquorId).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.subcategory").value("SPIRIT"))
+            .andExpect(jsonPath("$.result.alcoholPercent").value(43))
+            .andExpect(jsonPath("$.result.volumeMl").value(700))
+            .andExpect(jsonPath("$.result.quantity").value(2));
+        mockMvc.perform(get("/api/v1/items/{itemId}", tobaccoId).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.subcategory").value("CIGARETTE"))
+            .andExpect(jsonPath("$.result.piecesPerUnit").value(200));
+        mockMvc.perform(get("/api/v1/items/{itemId}", coatId).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.taxClass").value("CLOTHING"))
+            .andExpect(jsonPath("$.result.massGram").value(1200))
+            .andExpect(jsonPath("$.result.subcategory").doesNotExist());
+    }
+
+    @Test
+    void 그룹_키를_생략하면_정규화한_품목명을_쓰고_지정하면_그_값을_쓴다() throws Exception {
+        Long byName = createItem(myTrip, generalItem("  Tokyo   Banana "));
+        Long explicit = createItem(myTrip, """
+            {"itemName":"도쿄바나나 8개입","groupKey":" Tokyo Banana ","category":"GENERAL","currency":"JPY",
+             "unitPrice":1000,"purchaseChannel":"LOCAL"}
+            """);
+
+        mockMvc.perform(get("/api/v1/items/{itemId}", byName).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.groupKey").doesNotExist())
+            .andExpect(jsonPath("$.result.effectiveGroupKey").value("tokyo banana"));
+        mockMvc.perform(get("/api/v1/items/{itemId}", explicit).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.groupKey").value("tokyo banana"))
+            .andExpect(jsonPath("$.result.effectiveGroupKey").value("tokyo banana"));
+    }
+
+    @Test
+    void 카테고리에_맞지_않는_속성은_등록할_수_없다() throws Exception {
+        String[][] cases = {
+            {"{\"itemName\":\"와인\",\"category\":\"LIQUOR\",\"volumeMl\":750,\"subcategory\":\"CIGAR\"", "ITEM_400_2"},
+            {"{\"itemName\":\"초콜릿\",\"category\":\"GENERAL\",\"subcategory\":\"WINE\"", "ITEM_400_2"},
+            {"{\"itemName\":\"향수\",\"category\":\"PERFUME\",\"volumeMl\":50,\"alcoholPercent\":80", "ITEM_400_3"},
+            {"{\"itemName\":\"과자\",\"category\":\"GENERAL\",\"piecesPerUnit\":20", "ITEM_400_4"},
+            {"{\"itemName\":\"위스키\",\"category\":\"LIQUOR\",\"volumeMl\":700,\"taxClass\":\"CLOTHING\"", "ITEM_400_5"},
+        };
+        for (String[] c : cases) {
+            mockMvc.perform(post("/api/v1/trips/{tripId}/items", myTrip.getId())
+                    .with(loginAs(me))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(c[0] + ",\"currency\":\"USD\",\"unitPrice\":10,\"purchaseChannel\":\"LOCAL\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(c[1]));
+        }
+    }
+
+    @Test
+    void 계산용_속성이_범위를_벗어나면_검증_에러를_반환한다() throws Exception {
+        String[] invalid = {
+            "\"category\":\"LIQUOR\",\"volumeMl\":700,\"alcoholPercent\":0",
+            "\"category\":\"LIQUOR\",\"volumeMl\":700,\"alcoholPercent\":100.5",
+            "\"category\":\"TOBACCO\",\"piecesPerUnit\":0",
+            "\"category\":\"GENERAL\",\"massGram\":-1",
+            "\"category\":\"GENERAL\",\"subcategory\":\"SAKE\"",
+            "\"category\":\"GENERAL\",\"groupKey\":\"" + "a".repeat(101) + "\"",
+        };
+        for (String fields : invalid) {
+            mockMvc.perform(post("/api/v1/trips/{tripId}/items", myTrip.getId())
+                    .with(loginAs(me))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"itemName\":\"상품\"," + fields
+                        + ",\"currency\":\"USD\",\"unitPrice\":10,\"purchaseChannel\":\"LOCAL\"}"))
+                .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void 수정할_때_속성을_생략하면_비워진다() throws Exception {
+        Long itemId = createItem(myTrip, """
+            {"itemName":"와인","category":"LIQUOR","currency":"EUR","unitPrice":20,"volumeMl":750,
+             "subcategory":"WINE","alcoholPercent":13.5,"groupKey":"보르도","purchaseChannel":"LOCAL"}
+            """);
+
+        mockMvc.perform(put("/api/v1/items/{itemId}", itemId)
+                .with(loginAs(me))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"itemName":"와인","category":"LIQUOR","currency":"EUR","unitPrice":20,"volumeMl":750,"purchaseChannel":"LOCAL"}
+                    """))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/items/{itemId}", itemId).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.subcategory").doesNotExist())
+            .andExpect(jsonPath("$.result.alcoholPercent").doesNotExist())
+            .andExpect(jsonPath("$.result.groupKey").doesNotExist())
+            .andExpect(jsonPath("$.result.effectiveGroupKey").value("와인"));
     }
 
     private Member saveMember(String email, String nickname) {
@@ -364,7 +473,7 @@ class ItemApiTest {
 
     private Long createItem(Trip trip, Member member, String body) throws Exception {
         String response = mockMvc.perform(post("/api/v1/trips/{tripId}/items", trip.getId())
-                .header(MEMBER_ID_HEADER, member.getId())
+                .with(loginAs(member))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
             .andExpect(status().isOk())
