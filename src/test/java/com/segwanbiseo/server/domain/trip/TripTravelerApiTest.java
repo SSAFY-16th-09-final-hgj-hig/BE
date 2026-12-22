@@ -7,11 +7,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.segwanbiseo.server.domain.member.entity.AuthProvider;
+import com.segwanbiseo.server.domain.tax.calculator.dto.input.TransportMode;
+import com.segwanbiseo.server.domain.tax.calculator.dto.input.TravelerConditions;
 import com.segwanbiseo.server.domain.member.entity.Member;
 import com.segwanbiseo.server.domain.trip.entity.Trip;
 import com.segwanbiseo.server.domain.trip.entity.TripCountry;
 import com.segwanbiseo.server.domain.trip.entity.TripTraveler;
 import com.segwanbiseo.server.domain.trip.repository.TripTravelerRepository;
+import com.segwanbiseo.server.domain.trip.service.TripTravelerService;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -45,6 +48,9 @@ class TripTravelerApiTest {
 
     @Autowired
     private TripTravelerRepository travelerRepository;
+
+    @Autowired
+    private TripTravelerService travelerService;
 
     private Member me;
     private Member other;
@@ -111,8 +117,12 @@ class TripTravelerApiTest {
         em.clear();
 
         TripTraveler saved = travelerRepository.findByTripId(tokyo.getId()).orElseThrow();
-        assertThat(saved.getDepartedAt()).isEqualTo(OffsetDateTime.parse("2026-12-24T10:30:00+09:00"));
-        assertThat(saved.getArrivedAt()).isEqualTo(OffsetDateTime.parse("2026-12-28T09:10:00-05:00"));
+        // 같은 순간인지뿐 아니라 시간대(오프셋)까지 같은지 확인한다
+        assertThat(saved.getDepartedAt().toString()).isEqualTo("2026-12-24T10:30+09:00");
+        assertThat(saved.getArrivedAt().toString()).isEqualTo("2026-12-28T09:10-05:00");
+        getTraveler(tokyo, me)
+            .andExpect(jsonPath("$.result.departedAt").value("2026-12-24T10:30:00+09:00"))
+            .andExpect(jsonPath("$.result.arrivedAt").value("2026-12-28T09:10:00-05:00"));
     }
 
     @Test
@@ -202,6 +212,67 @@ class TripTravelerApiTest {
         getTraveler(tokyo, me)
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value("TRIP_404"));
+    }
+
+    @Test
+    void 저장한_조건을_엔진_입력으로_바꾸면_나이_체류시간_경과일수가_계산된다() throws Exception {
+        saveTraveler(tokyo, me, """
+            {"entryCountry":"KR","departureCountry":"JP","birthDate":"2007-12-29",
+             "departedAt":"2026-12-24T10:00:00+09:00","arrivedAt":"2026-12-28T18:00:00+09:00",
+             "transportMode":"AIR","lastExemptionDate":"2026-11-28"}
+            """).andExpect(status().isOk());
+
+        TravelerConditions conditions = travelerService.getConditions(me.getId(), tokyo.getId());
+
+        // 12/29 생일 전날 입국 -> 아직 18세 (한국 주류 19세 기준 미달)
+        assertThat(conditions.ageYears()).isEqualTo(18);
+        assertThat(conditions.residenceCountry()).isEqualTo("KR");
+        assertThat(conditions.entryCountry()).isEqualTo("KR");
+        assertThat(conditions.departureCountry()).isEqualTo("JP");
+        assertThat(conditions.minStayHours()).isEqualByComparingTo("104");
+        assertThat(conditions.maxStayHours()).isEqualByComparingTo("104");
+        assertThat(conditions.transportMode()).isEqualTo(TransportMode.AIR);
+        assertThat(conditions.daysSinceLastExemption()).isEqualTo(30);
+    }
+
+    @Test
+    void 생일_당일에_입국하면_한_살_더_먹은_나이로_본다() throws Exception {
+        saveTraveler(tokyo, me, """
+            {"entryCountry":"KR","birthDate":"2007-12-28"}
+            """);
+
+        assertThat(travelerService.getConditions(me.getId(), tokyo.getId()).ageYears()).isEqualTo(19);
+    }
+
+    @Test
+    void 입국_시각을_알면_입국지_날짜를_나이_기준일로_쓴다() throws Exception {
+        // 귀국일은 12/28 이지만 입국지 날짜로 12/29 에 도착 -> 그날 생일이면 19세
+        saveTraveler(tokyo, me, """
+            {"entryCountry":"KR","birthDate":"2007-12-29","arrivedAt":"2026-12-29T00:30:00+09:00"}
+            """);
+
+        assertThat(travelerService.getConditions(me.getId(), tokyo.getId()).ageYears()).isEqualTo(19);
+    }
+
+    @Test
+    void 저장하지_않았으면_기본값으로_엔진_입력을_만들고_모르는_값은_비워_둔다() {
+        TravelerConditions conditions = travelerService.getConditions(me.getId(), tokyo.getId());
+
+        assertThat(conditions.entryCountry()).isEqualTo("KR");
+        assertThat(conditions.residenceCountry()).isEqualTo("KR");
+        assertThat(conditions.departureCountry()).isEqualTo("JP");
+        assertThat(conditions.minStayHours()).isEqualByComparingTo("72");
+        assertThat(conditions.maxStayHours()).isEqualByComparingTo("120");
+        assertThat(conditions.ageYears()).isNull();
+        assertThat(conditions.transportMode()).isNull();
+        assertThat(conditions.daysSinceLastExemption()).isNull();
+    }
+
+    @Test
+    void 거주국을_비워_두면_회원_거주국을_쓴다() throws Exception {
+        saveTraveler(tokyo, me, "{\"entryCountry\":\"KR\"}");
+
+        assertThat(travelerService.getConditions(me.getId(), tokyo.getId()).residenceCountry()).isEqualTo("KR");
     }
 
     private ResultActions getTraveler(Trip trip, Member member) throws Exception {

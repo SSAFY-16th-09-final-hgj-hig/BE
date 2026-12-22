@@ -1,15 +1,14 @@
 package com.segwanbiseo.server.domain.trip.service;
 
+import com.segwanbiseo.server.domain.tax.calculator.dto.input.TravelerConditions;
 import com.segwanbiseo.server.domain.trip.dto.request.TripTravelerRequest;
 import com.segwanbiseo.server.domain.trip.dto.response.TripTravelerResponse;
 import com.segwanbiseo.server.domain.trip.entity.Trip;
-import com.segwanbiseo.server.domain.trip.entity.TripCountry;
 import com.segwanbiseo.server.domain.trip.entity.TripTraveler;
 import com.segwanbiseo.server.domain.trip.exception.TripErrorCode;
 import com.segwanbiseo.server.domain.trip.repository.TripCountryRepository;
 import com.segwanbiseo.server.domain.trip.repository.TripTravelerRepository;
 import com.segwanbiseo.server.global.exception.GeneralException;
-import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 여행자 조건 조회·저장. 저장 전에는 회원 정보와 여행 정보로 기본값을 만들어 보여준다.
+ * 여행자 조건 조회·저장과 계산 엔진 입력 변환. 저장 전에는 회원 정보와 여행 정보로 기본값을 만든다.
  */
 @Service
 @RequiredArgsConstructor
@@ -30,9 +29,7 @@ public class TripTravelerService {
 
     public TripTravelerResponse getTraveler(Long memberId, Long tripId) {
         Trip trip = tripReader.getMyTrip(memberId, tripId);
-        return travelerRepository.findByTripId(tripId)
-            .map(traveler -> toResponse(trip, traveler))
-            .orElseGet(() -> defaultResponse(trip));
+        return toResponse(trip, profileOf(trip));
     }
 
     /**
@@ -63,7 +60,7 @@ public class TripTravelerService {
                 .lastExemptionDate(request.lastExemptionDate())
                 .build());
         }
-        return toResponse(trip, traveler);
+        return toResponse(trip, TravelerProfile.of(trip, traveler));
     }
 
     private void validate(Trip trip, TripTravelerRequest request) {
@@ -81,39 +78,36 @@ public class TripTravelerService {
         }
     }
 
-    private TripTravelerResponse toResponse(Trip trip, TripTraveler traveler) {
-        String memberResidence = trip.getMember().getResidenceCountry();
-        return TripTravelerResponse.builder()
-            .tripId(trip.getId())
-            .configured(true)
-            .self(traveler.isSelf())
-            .travelerName(traveler.getTravelerName())
-            .entryCountry(traveler.getEntryCountry())
-            .departureCountry(traveler.getDepartureCountry())
-            .residenceCountry(traveler.getResidenceCountry())
-            .effectiveResidenceCountry(
-                traveler.getResidenceCountry() != null ? traveler.getResidenceCountry() : memberResidence)
-            .birthDate(traveler.getBirthDate())
-            .departedAt(traveler.getDepartedAt())
-            .arrivedAt(traveler.getArrivedAt())
-            .transportMode(traveler.getTransportMode())
-            .lastExemptionDate(traveler.getLastExemptionDate())
-            .build();
+    /**
+     * 계산 엔진 입력. 저장하지 않았으면 기본값으로 만든다.
+     */
+    public TravelerConditions getConditions(Long memberId, Long tripId) {
+        Trip trip = tripReader.getMyTrip(memberId, tripId);
+        return TravelerConditionsFactory.create(trip, profileOf(trip));
     }
 
-    /**
-     * 저장 전 기본값: 여행자는 회원 본인, 거주국에 입국, 방문국이 하나면 그 나라에서 출발
-     */
-    private TripTravelerResponse defaultResponse(Trip trip) {
-        String memberResidence = trip.getMember().getResidenceCountry();
-        List<TripCountry> countries = tripCountryRepository.findAllByTripIdOrderByIdAsc(trip.getId());
+    private TravelerProfile profileOf(Trip trip) {
+        return travelerRepository.findByTripId(trip.getId())
+            .map(traveler -> TravelerProfile.of(trip, traveler))
+            .orElseGet(() -> TravelerProfile.defaults(trip,
+                tripCountryRepository.findAllByTripIdOrderByIdAsc(trip.getId())));
+    }
+
+    private TripTravelerResponse toResponse(Trip trip, TravelerProfile profile) {
         return TripTravelerResponse.builder()
             .tripId(trip.getId())
-            .configured(false)
-            .self(true)
-            .entryCountry(memberResidence)
-            .departureCountry(countries.size() == 1 ? countries.getFirst().getCountryCode() : null)
-            .effectiveResidenceCountry(memberResidence)
+            .configured(profile.configured())
+            .self(profile.self())
+            .travelerName(profile.travelerName())
+            .entryCountry(profile.entryCountry())
+            .departureCountry(profile.departureCountry())
+            .residenceCountry(profile.residenceCountry())
+            .effectiveResidenceCountry(profile.effectiveResidenceCountry())
+            .birthDate(profile.birthDate())
+            .departedAt(profile.departedAt())
+            .arrivedAt(profile.arrivedAt())
+            .transportMode(profile.transportMode())
+            .lastExemptionDate(profile.lastExemptionDate())
             .build();
     }
 }

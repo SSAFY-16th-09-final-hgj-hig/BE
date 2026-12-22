@@ -1,5 +1,6 @@
 package com.segwanbiseo.server.domain.trip.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.TransportMode;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -34,10 +35,13 @@ public record TripTravelerRequest(
     @Past(message = "생년월일은 오늘 이전이어야 합니다.")
     LocalDate birthDate,
 
+    // 기본 설정은 받은 시각을 UTC 로 바꾸므로, 입력한 시간대를 그대로 받는다 (입국지 날짜 판단에 필요)
     @Schema(description = "출국 시각 (시간대 포함)", example = "2026-12-24T10:30:00+09:00")
+    @JsonFormat(without = JsonFormat.Feature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
     OffsetDateTime departedAt,
 
     @Schema(description = "입국 시각 (시간대 포함)", example = "2026-12-28T18:10:00+09:00")
+    @JsonFormat(without = JsonFormat.Feature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
     OffsetDateTime arrivedAt,
 
     @Schema(description = "입국 이동 수단 (AIR / SEA / LAND)", example = "AIR")
