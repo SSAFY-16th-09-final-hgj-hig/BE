@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RecipientServiceImpl implements RecipientService {
 
     private final RecipientRepository recipientRepository;
+    private final RecipientReader recipientReader;
     private final PurchaseItemRepository purchaseItemRepository;
     private final MemberRepository memberRepository;
     private final RecipientMapper recipientMapper;
@@ -60,8 +61,7 @@ public class RecipientServiceImpl implements RecipientService {
     @Override
     @Transactional
     public void deleteRecipient(Long memberId, Long recipientId) {
-        Recipient recipient = recipientRepository.findByIdAndMemberIdAndDeletedAtIsNull(recipientId, memberId)
-            .orElseThrow(() -> new GeneralException(RecipientErrorCode.RECIPIENT_NOT_FOUND));
+        Recipient recipient = recipientReader.getMyRecipient(memberId, recipientId);
 
         if (recipient.isSelf()) {
             throw new GeneralException(RecipientErrorCode.SELF_RECIPIENT_NOT_DELETABLE);
@@ -80,7 +80,7 @@ public class RecipientServiceImpl implements RecipientService {
         if (recipientRepository.existsByMemberIdAndIsSelfTrueAndDeletedAtIsNull(memberId)) {
             return;
         }
-        recipientRepository.save(Recipient.self(findMember(memberId)));
+        recipientReader.getOrCreateSelf(findMember(memberId));
     }
 
     private void validateDuplicatedName(Long memberId, String name) {

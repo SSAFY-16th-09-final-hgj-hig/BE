@@ -1,0 +1,118 @@
+package com.segwanbiseo.server.domain.item.service;
+
+import com.segwanbiseo.server.domain.item.dto.request.ItemRequest;
+import com.segwanbiseo.server.domain.item.dto.request.ItemSearchCondition;
+import com.segwanbiseo.server.domain.item.dto.response.ItemIdResponse;
+import com.segwanbiseo.server.domain.item.dto.response.ItemResponse;
+import com.segwanbiseo.server.domain.item.entity.ItemCategory;
+import com.segwanbiseo.server.domain.item.entity.PurchaseItem;
+import com.segwanbiseo.server.domain.item.exception.ItemErrorCode;
+import com.segwanbiseo.server.domain.item.mapper.ItemMapper;
+import com.segwanbiseo.server.domain.item.repository.PurchaseItemRepository;
+import com.segwanbiseo.server.domain.member.entity.Member;
+import com.segwanbiseo.server.domain.recipient.entity.Recipient;
+import com.segwanbiseo.server.domain.recipient.service.RecipientReader;
+import com.segwanbiseo.server.domain.trip.entity.Trip;
+import com.segwanbiseo.server.domain.trip.service.TripReader;
+import com.segwanbiseo.server.global.exception.GeneralException;
+import java.util.Currency;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class ItemServiceImpl implements ItemService {
+
+    // TODO(기준 정보): 지원 통화 목록(C2, 과세환율이 있는 통화)이 생기면 그 목록으로 검증
+    private static final Set<String> ISO_CURRENCY_CODES = Currency.getAvailableCurrencies().stream()
+        .map(Currency::getCurrencyCode)
+        .collect(Collectors.toUnmodifiableSet());
+
+    // 별도 한도를 용량 기준으로 판단하므로 용량이 필수인 카테고리
+    private static final Set<ItemCategory> VOLUME_REQUIRED_CATEGORIES =
+        EnumSet.of(ItemCategory.LIQUOR, ItemCategory.PERFUME);
+
+    private final PurchaseItemRepository purchaseItemRepository;
+    private final TripReader tripReader;
+    private final RecipientReader recipientReader;
+    private final ItemMapper itemMapper;
+
+    @Override
+    public List<ItemResponse> getItems(Long memberId, Long tripId, ItemSearchCondition condition) {
+        tripReader.getMyTrip(memberId, tripId);
+
+        return purchaseItemRepository.search(tripId, condition.recipientId(), condition.category(),
+                condition.purchaseChannel(), condition.currency())
+            .stream()
+            .map(itemMapper::toItemResponse)
+            .toList();
+    }
+
+    @Override
+    @Transactional
+    public ItemIdResponse createItem(Long memberId, Long tripId, ItemRequest request) {
+        validateItem(request);
+        Trip trip = tripReader.getMyTrip(memberId, tripId);
+        Recipient recipient = resolveRecipient(trip.getMember(), request.recipientId());
+
+        PurchaseItem item = purchaseItemRepository.save(itemMapper.toPurchaseItem(trip, recipient, request));
+
+        return itemMapper.toItemIdResponse(item);
+    }
+
+    @Override
+    public ItemResponse getItem(Long memberId, Long itemId) {
+        return itemMapper.toItemResponse(findMyItem(memberId, itemId));
+    }
+
+    @Override
+    @Transactional
+    public ItemIdResponse updateItem(Long memberId, Long itemId, ItemRequest request) {
+        PurchaseItem item = findMyItem(memberId, itemId);
+        validateItem(request);
+        // PUT 전체 교체이므로 수취자를 생략하면 본인으로 바뀐다
+        Recipient recipient = resolveRecipient(item.getTrip().getMember(), request.recipientId());
+
+        item.update(recipient, request.itemName().strip(), request.category(), request.currency(),
+            request.unitPrice(), request.quantityOrDefault(), request.volumeMl(),
+            request.purchaseChannel(), request.purchaseDate(), request.memo());
+
+        return itemMapper.toItemIdResponse(item);
+    }
+
+    @Override
+    @Transactional
+    public void deleteItem(Long memberId, Long itemId) {
+        findMyItem(memberId, itemId).delete();
+    }
+
+    private PurchaseItem findMyItem(Long memberId, Long itemId) {
+        return purchaseItemRepository.findByIdAndTripMemberIdAndDeletedAtIsNull(itemId, memberId)
+            .orElseThrow(() -> new GeneralException(ItemErrorCode.ITEM_NOT_FOUND));
+    }
+
+    /**
+     * 수취자를 지정하지 않으면 본인 수취자, 지정하면 내 수취자인지 검증한다.
+     */
+    private Recipient resolveRecipient(Member member, Long recipientId) {
+        if (recipientId == null) {
+            return recipientReader.getOrCreateSelf(member);
+        }
+        return recipientReader.getMyRecipient(member.getId(), recipientId);
+    }
+
+    private void validateItem(ItemRequest request) {
+        if (!ISO_CURRENCY_CODES.contains(request.currency())) {
+            throw new GeneralException(ItemErrorCode.UNSUPPORTED_CURRENCY);
+        }
+        if (VOLUME_REQUIRED_CATEGORIES.contains(request.category()) && request.volumeMl() == null) {
+            throw new GeneralException(ItemErrorCode.VOLUME_REQUIRED);
+        }
+    }
+}

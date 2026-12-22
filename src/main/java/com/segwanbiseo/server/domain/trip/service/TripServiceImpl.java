@@ -39,6 +39,7 @@ public class TripServiceImpl implements TripService {
     private static final Set<String> ISO_COUNTRY_CODES = Set.of(Locale.getISOCountries());
 
     private final TripRepository tripRepository;
+    private final TripReader tripReader;
     private final TripCountryRepository tripCountryRepository;
     private final PurchaseItemRepository purchaseItemRepository;
     private final MemberRepository memberRepository;
@@ -78,7 +79,7 @@ public class TripServiceImpl implements TripService {
 
     @Override
     public TripDetailResponse getTrip(Long memberId, Long tripId) {
-        Trip trip = findMyTrip(memberId, tripId);
+        Trip trip = tripReader.getMyTrip(memberId, tripId);
         List<TripCountry> countries = tripCountryRepository.findAllByTripIdOrderByIdAsc(tripId);
         return tripMapper.toTripDetailResponse(trip, countries, LocalDate.now());
     }
@@ -86,7 +87,7 @@ public class TripServiceImpl implements TripService {
     @Override
     @Transactional
     public TripIdResponse updateTrip(Long memberId, Long tripId, TripUpdateRequest request) {
-        Trip trip = findMyTrip(memberId, tripId);
+        Trip trip = tripReader.getMyTrip(memberId, tripId);
         validatePeriod(request.departureDate(), request.returnDate());
         Set<String> countryCodes = validateCountryCodes(request.countryCodes());
 
@@ -102,16 +103,11 @@ public class TripServiceImpl implements TripService {
     @Override
     @Transactional
     public void deleteTrip(Long memberId, Long tripId) {
-        Trip trip = findMyTrip(memberId, tripId);
+        Trip trip = tripReader.getMyTrip(memberId, tripId);
         trip.delete();
         // 하위 구매 품목도 함께 soft delete (영수증은 영수증 기능 구현 시 연결)
         purchaseItemRepository.findAllByTripIdAndDeletedAtIsNull(tripId)
             .forEach(PurchaseItem::delete);
-    }
-
-    private Trip findMyTrip(Long memberId, Long tripId) {
-        return tripRepository.findByIdAndMemberIdAndDeletedAtIsNull(tripId, memberId)
-            .orElseThrow(() -> new GeneralException(TripErrorCode.TRIP_NOT_FOUND));
     }
 
     private void validatePeriod(LocalDate departureDate, LocalDate returnDate) {
