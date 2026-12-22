@@ -11,6 +11,7 @@ public enum PolicyErrorCode implements BaseErrorCode {
 
     INVALID_EFFECTIVE_PERIOD(HttpStatus.BAD_REQUEST, "POLICY_400", "시행 종료일은 시행 시작일과 같거나 이후여야 합니다."),
     REVIEWER_REQUIRED(HttpStatus.BAD_REQUEST, "POLICY_400_1", "승인·반려에는 검토자가 필요합니다."),
+    SNAPSHOT_MISMATCH(HttpStatus.BAD_REQUEST, "POLICY_400_2", "정책 데이터의 관할·통화·절사·공제 순서가 저장할 버전과 다릅니다."),
     JURISDICTION_NOT_FOUND(HttpStatus.NOT_FOUND, "POLICY_404", "관할을 찾을 수 없습니다."),
     INVALID_STATUS_TRANSITION(HttpStatus.CONFLICT, "POLICY_409", "현재 검증 상태에서는 할 수 없는 작업입니다."),
     POLICY_NOT_EDITABLE(HttpStatus.CONFLICT, "POLICY_409_1", "승인·반려·만료된 정책은 수정할 수 없습니다. 새 버전을 만들어 주세요.");

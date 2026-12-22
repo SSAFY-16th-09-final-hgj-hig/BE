@@ -1,9 +1,13 @@
 package com.segwanbiseo.server.domain.policy.entity;
 
+import com.segwanbiseo.server.domain.policy.entity.rule.PolicyAllowanceRule;
+import com.segwanbiseo.server.domain.policy.entity.rule.PolicyTaxAdjustment;
+import com.segwanbiseo.server.domain.policy.entity.rule.PolicyTaxStep;
 import com.segwanbiseo.server.domain.policy.exception.PolicyErrorCode;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeductionOrder;
 import com.segwanbiseo.server.global.common.entity.BaseTimeEntity;
 import com.segwanbiseo.server.global.exception.GeneralException;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -15,10 +19,15 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -74,6 +83,18 @@ public class PolicyVersion extends BaseTimeEntity {
     @Column(length = 500)
     private String reviewNote;
 
+    @OneToMany(mappedBy = "policyVersion", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC")
+    private List<PolicyAllowanceRule> allowanceRules = new ArrayList<>();
+
+    @OneToMany(mappedBy = "policyVersion", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC")
+    private List<PolicyTaxStep> taxSteps = new ArrayList<>();
+
+    @OneToMany(mappedBy = "policyVersion", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sortOrder ASC")
+    private List<PolicyTaxAdjustment> adjustments = new ArrayList<>();
+
     @Builder
     private PolicyVersion(CustomsJurisdiction jurisdiction, int versionNo, LocalDate effectiveFrom,
                           LocalDate effectiveTo, DeductionOrder deductionOrder) {
@@ -113,6 +134,42 @@ public class PolicyVersion extends BaseTimeEntity {
         transitionTo(VerificationStatus.EXPIRED);
     }
 
+    public List<PolicyAllowanceRule> getAllowanceRules() {
+        return Collections.unmodifiableList(allowanceRules);
+    }
+
+    public List<PolicyTaxStep> getTaxSteps() {
+        return Collections.unmodifiableList(taxSteps);
+    }
+
+    public List<PolicyTaxAdjustment> getAdjustments() {
+        return Collections.unmodifiableList(adjustments);
+    }
+
+    /**
+     * 승인 전 버전에만 추가할 수 있다. 입력 순서를 그대로 보존한다.
+     */
+    public void addAllowanceRule(PolicyAllowanceRule rule) {
+        checkEditable();
+        checkOwner(rule.getPolicyVersion());
+        rule.assignSortOrder(allowanceRules.size());
+        allowanceRules.add(rule);
+    }
+
+    public void addTaxStep(PolicyTaxStep step) {
+        checkEditable();
+        checkOwner(step.getPolicyVersion());
+        step.assignSortOrder(taxSteps.size());
+        taxSteps.add(step);
+    }
+
+    public void addAdjustment(PolicyTaxAdjustment adjustment) {
+        checkEditable();
+        checkOwner(adjustment.getPolicyVersion());
+        adjustment.assignSortOrder(adjustments.size());
+        adjustments.add(adjustment);
+    }
+
     /**
      * 규칙을 추가·수정하기 전에 호출한다
      */
@@ -137,6 +194,12 @@ public class PolicyVersion extends BaseTimeEntity {
             throw new GeneralException(PolicyErrorCode.INVALID_STATUS_TRANSITION);
         }
         this.status = target;
+    }
+
+    private void checkOwner(PolicyVersion owner) {
+        if (owner != this) {
+            throw new IllegalArgumentException("다른 정책 버전에 속한 규칙은 추가할 수 없습니다.");
+        }
     }
 
     private static void validatePeriod(LocalDate from, LocalDate to) {

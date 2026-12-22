@@ -8,12 +8,15 @@ import com.segwanbiseo.server.domain.policy.entity.JurisdictionCoverage;
 import com.segwanbiseo.server.domain.policy.entity.PolicyVersion;
 import com.segwanbiseo.server.domain.policy.entity.VerificationStatus;
 import com.segwanbiseo.server.domain.policy.exception.PolicyErrorCode;
+import com.segwanbiseo.server.domain.policy.mapper.PolicySnapshotMapper;
 import com.segwanbiseo.server.domain.policy.repository.CustomsJurisdictionRepository;
 import com.segwanbiseo.server.domain.policy.repository.JurisdictionCountryRepository;
 import com.segwanbiseo.server.domain.policy.repository.JurisdictionCoverageRepository;
 import com.segwanbiseo.server.domain.policy.repository.PolicyVersionRepository;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
 import com.segwanbiseo.server.global.exception.GeneralException;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -31,6 +34,7 @@ public class PolicyReader {
     private final JurisdictionCountryRepository countryRepository;
     private final JurisdictionCoverageRepository coverageRepository;
     private final PolicyVersionRepository versionRepository;
+    private final PolicySnapshotMapper snapshotMapper;
 
     public CustomsJurisdiction getJurisdiction(String code) {
         return jurisdictionRepository.findByCode(code)
@@ -51,6 +55,23 @@ public class PolicyReader {
     public Optional<PolicyVersion> findApplicableVersion(String jurisdictionCode, LocalDate date) {
         return versionRepository.findEffective(jurisdictionCode, VerificationStatus.VERIFIED, date).stream()
             .findFirst();
+    }
+
+    /**
+     * 계산 엔진 입력: 승인됐고 기준일에 시행 중인 버전을 엔진 입력으로 바꾼다. 쓸 수 있는 버전이 없으면 비어 있다.
+     */
+    public Optional<PolicySnapshot> findApplicableSnapshot(String jurisdictionCode, LocalDate date) {
+        return findApplicableVersion(jurisdictionCode, date)
+            .map(version -> snapshotMapper.toSnapshot(version, memberCountries(version.getJurisdiction())));
+    }
+
+    /**
+     * 관할에 속한 국가 코드
+     */
+    public List<String> memberCountries(CustomsJurisdiction jurisdiction) {
+        return countryRepository.findAllByJurisdiction(jurisdiction).stream()
+            .map(JurisdictionCountry::getCountryCode)
+            .toList();
     }
 
     /**
