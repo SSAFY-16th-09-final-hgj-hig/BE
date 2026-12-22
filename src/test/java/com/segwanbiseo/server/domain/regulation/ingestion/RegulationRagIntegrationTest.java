@@ -57,7 +57,7 @@ class RegulationRagIntegrationTest {
         registry.add("rag.pgvector.url", PGVECTOR::getJdbcUrl);
         registry.add("rag.pgvector.username", PGVECTOR::getUsername);
         registry.add("rag.pgvector.password", PGVECTOR::getPassword);
-        registry.add("rag.embedding.base-url", () -> "http://localhost:1/v1");
+        registry.add("rag.embedding.gms-url", () -> "http://localhost:1");
         registry.add("rag.embedding.api-key", () -> "test-only");
         registry.add("rag.search.similarity-threshold", () -> 0.0);
     }

@@ -28,11 +28,24 @@ class RagPropertiesTest {
             .doesNotContain("secret-key");
     }
 
+    @Test
+    void 임베딩_공급자에_맞는_GMS_주소와_모델을_고른다() {
+        RagProperties.Embedding gemini = new RagProperties.Embedding(
+            EmbeddingProvider.GEMINI, "https://gms.example.com/gmsapi", "key", 1536, Duration.ofSeconds(1));
+        RagProperties.Embedding openAi = new RagProperties.Embedding(
+            EmbeddingProvider.OPENAI, "https://gms.example.com/gmsapi", "key", 1536, Duration.ofSeconds(1));
+
+        assertThat(gemini.baseUrl()).isEqualTo("https://gms.example.com/gmsapi/generativelanguage.googleapis.com/v1beta");
+        assertThat(gemini.model()).isEqualTo("gemini-embedding-2");
+        assertThat(openAi.baseUrl()).isEqualTo("https://gms.example.com/gmsapi/api.openai.com/v1");
+        assertThat(openAi.model()).isEqualTo("text-embedding-3-small");
+    }
+
     private RagProperties properties(boolean enabled, String password, String apiKey) {
         return new RagProperties(
             enabled,
             new RagProperties.PgVector("jdbc:postgresql://localhost/test", "user", password),
-            new RagProperties.Embedding("https://example.com/v1", apiKey, "model", 1536, Duration.ofSeconds(1)),
+            new RagProperties.Embedding(EmbeddingProvider.GEMINI, "https://example.com", apiKey, 1536, Duration.ofSeconds(1)),
             new RagProperties.Ingestion(false, "classpath*:none", 500, 60),
             new RagProperties.Search(5, 0.3, 6)
         );

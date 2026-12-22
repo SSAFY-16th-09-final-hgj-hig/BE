@@ -22,7 +22,7 @@ public record RagProperties(
             require(pgvector.url(), "rag.pgvector.url");
             require(pgvector.username(), "PGVECTOR_USERNAME");
             require(pgvector.password(), "PGVECTOR_PASSWORD");
-            require(embedding.baseUrl(), "GMS_BASE_URL");
+            require(embedding.gmsUrl(), "GMS_BASE_URL");
             require(embedding.apiKey(), "GMS_API_KEY");
         }
     }
@@ -41,11 +41,19 @@ public record RagProperties(
         }
     }
 
-    public record Embedding(String baseUrl, String apiKey, String model, int dimensions, Duration timeout) {
+    public record Embedding(EmbeddingProvider provider, String gmsUrl, String apiKey, int dimensions, Duration timeout) {
+
+        public String baseUrl() {
+            return gmsUrl + provider.getPath();
+        }
+
+        public String model() {
+            return provider.getModel();
+        }
 
         @Override
         public String toString() {  // API 키가 로그에 남지 않도록 제외
-            return "Embedding[baseUrl=" + baseUrl + ", model=" + model + ", dimensions=" + dimensions + "]";
+            return "Embedding[baseUrl=" + baseUrl() + ", model=" + model() + ", dimensions=" + dimensions + "]";
         }
     }
 

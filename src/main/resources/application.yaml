@@ -40,9 +40,9 @@ rag:
     username: ${PGVECTOR_USERNAME:segwanbiseo}
     password: ${PGVECTOR_PASSWORD:}
   embedding:
-    base-url: ${GMS_BASE_URL:}
+    provider: ${RAG_EMBEDDING_PROVIDER:gemini}  # gemini | openai
+    gms-url: ${GMS_BASE_URL:https://gms.ssafy.io/gmsapi}
     api-key: ${GMS_API_KEY:}
-    model: text-embedding-3-small
     dimensions: 1536
     timeout: 10s
   ingestion:
