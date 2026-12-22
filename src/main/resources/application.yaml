@@ -54,3 +54,11 @@ rag:
     top-k: 5
     similarity-threshold: 0.6  # gemini-embedding-2 측정값 기준. 모델마다 점수 분포가 달라 바꾸면 ragEval 로 다시 정한다
     stale-after-months: 6
+
+ai:
+  chat:
+    model: ${AI_CHAT_MODEL:gpt-6-luna}  # GMS 의 OpenAI 텍스트 모델 (Responses API)
+    reasoning-effort: low
+    max-output-tokens: 2000  # 생각하는 데 쓰는 토큰도 포함된다
+    timeout: 30s
+    daily-limit: ${AI_CHAT_DAILY_LIMIT:20}
