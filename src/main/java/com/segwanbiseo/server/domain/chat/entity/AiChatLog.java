@@ -57,6 +57,7 @@ public class AiChatLog extends BaseCreatedTimeEntity {
     @Column(nullable = false, length = 500)
     private String question;
 
+    // 답변을 만드는 동안에는 NULL (횟수만 예약한 상태)
     @Column(columnDefinition = "TEXT")
     private String answer;
 
@@ -79,5 +80,13 @@ public class AiChatLog extends BaseCreatedTimeEntity {
         this.answer = answer;
         this.citedSources = citedSources;
         this.usedLedgerSummary = usedLedgerSummary;
+    }
+
+    /**
+     * 횟수를 예약해 둔 질문에 답변과 출처를 채운다.
+     */
+    public void complete(String answer, String citedSources) {
+        this.answer = answer;
+        this.citedSources = citedSources;
     }
 }
