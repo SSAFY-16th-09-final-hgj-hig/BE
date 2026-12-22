@@ -4,6 +4,8 @@ import com.segwanbiseo.server.domain.tax.calculator.allocation.AllocationUnit;
 import com.segwanbiseo.server.domain.tax.calculator.allowance.AllowanceEngine;
 import com.segwanbiseo.server.domain.tax.calculator.allowance.ExceedStrategy;
 import com.segwanbiseo.server.domain.tax.calculator.allowance.ExcessOnlyStrategy;
+import com.segwanbiseo.server.domain.tax.calculator.condition.ConditionEvaluator;
+import com.segwanbiseo.server.domain.tax.calculator.condition.ConditionEvaluators;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.CalculationRequest;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.TaxableItem;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeclarationScenario;
@@ -46,7 +48,7 @@ import org.springframework.stereotype.Component;
  *
  * 계산 순서
  * 1. 품목 행을 물품 1개 단위로 나누고, 물품마다 혼자 과세될 때의 세금을 구한다 (공제 배분 순서의 기준).
- * 2. 한도 규칙을 순서대로 적용해 면세 몫과 과세 몫을 정한다.
+ * 2. 여행자 조건을 판정하며 한도 규칙을 순서대로 적용해 면세 몫과 과세 몫을 정한다.
  * 3. 품목 행별 과세 몫에 세금 단계를 적용한다.
  * 4. 신고 상황별로 감면·가산을 적용하고 절사 규칙을 마지막에 한 번 적용한다.
  * 5. 신고 상황별 최종 세액을 수취자별로 분배한다.
@@ -60,13 +62,14 @@ public class TaxCalculator {
     private final TaxSplitter splitter = new TaxSplitter();
     private final PolicyValidator validator;
 
-    public TaxCalculator(List<ExceedStrategy> exceedStrategies, List<TaxStepStrategy> stepStrategies,
-                         List<AdjustmentStrategy> adjustmentStrategies) {
-        this.allowanceEngine = new AllowanceEngine(exceedStrategies);
+    public TaxCalculator(List<ExceedStrategy> exceedStrategies, List<ConditionEvaluator> conditionEvaluators,
+                         List<TaxStepStrategy> stepStrategies, List<AdjustmentStrategy> adjustmentStrategies) {
+        ConditionEvaluators conditions = new ConditionEvaluators(conditionEvaluators);
+        this.allowanceEngine = new AllowanceEngine(exceedStrategies, conditions);
         this.stepEngine = new TaxStepEngine(stepStrategies);
         this.adjustmentEngine = new AdjustmentEngine(adjustmentStrategies);
-        this.validator = new PolicyValidator(new EngineCapabilities(allowanceEngine.supportedModes(), Set.of(),
-            stepEngine.supportedTypes(), adjustmentEngine.supportedTypes()));
+        this.validator = new PolicyValidator(new EngineCapabilities(allowanceEngine.supportedModes(),
+            conditions.supportedTypes(), stepEngine.supportedTypes(), adjustmentEngine.supportedTypes()));
     }
 
     /**
@@ -75,6 +78,7 @@ public class TaxCalculator {
     public static TaxCalculator withDefaults() {
         return new TaxCalculator(
             List.of(new ExcessOnlyStrategy()),
+            ConditionEvaluators.defaultEvaluators(),
             List.of(new RateStepStrategy()),
             List.of(new ReductionAdjustmentStrategy(), new SurchargeAdjustmentStrategy(),
                 new WaiveBelowAdjustmentStrategy()));
@@ -90,7 +94,7 @@ public class TaxCalculator {
         List<List<AllocationUnit>> unitsByLine = expand(items, components);
         List<AllocationUnit> units = unitsByLine.stream().flatMap(List::stream).toList();
         Comparator<AllocationUnit> order = deductionOrder(policy.deductionOrder());
-        List<RuleEvaluation> evaluations = allowanceEngine.evaluate(policy, units, order);
+        List<RuleEvaluation> evaluations = allowanceEngine.evaluate(policy, request.traveler(), units, order);
 
         Set<String> warnings = new LinkedHashSet<>();
         Map<String, BigDecimal> componentTotals = new LinkedHashMap<>();

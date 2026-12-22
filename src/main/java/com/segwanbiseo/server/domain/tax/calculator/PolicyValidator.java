@@ -2,9 +2,11 @@ package com.segwanbiseo.server.domain.tax.calculator;
 
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.CalculationRequest;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.TaxableItem;
+import com.segwanbiseo.server.domain.tax.calculator.dto.input.TransportMode;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceLimit;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceRule;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceUnit;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.ConditionType;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RuleCondition;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxAdjustment;
@@ -13,11 +15,13 @@ import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxTier;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxationMode;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 계산 전에 정책과 입력이 계산 가능한 형태인지 검사한다. 정책 데이터 오류는 사용자 입력 오류가 아니므로
@@ -42,7 +46,7 @@ class PolicyValidator {
         require(errors, policy.taxCurrency() != null, "세금 통화가 없습니다.");
         require(errors, policy.rounding() != null && policy.rounding().mode() != null, "절사 규칙이 없습니다.");
         require(errors, policy.deductionOrder() != null, "공제 배분 순서가 없습니다.");
-        policy.allowanceRules().forEach(rule -> validateRule(rule, errors));
+        policy.allowanceRules().forEach(rule -> validateRule(rule, policy, errors));
         Map<String, Integer> componentOrders = validateSteps(policy.taxSteps(), errors);
         policy.adjustments().forEach(adjustment -> validateAdjustment(adjustment, componentOrders, errors));
         validateItems(request, errors);
@@ -51,7 +55,7 @@ class PolicyValidator {
         }
     }
 
-    private void validateRule(AllowanceRule rule, List<String> errors) {
+    private void validateRule(AllowanceRule rule, PolicySnapshot policy, List<String> errors) {
         String name = "규칙 " + rule.code();
         require(errors, rule.code() != null && !rule.code().isBlank(), "규칙 코드가 없습니다.");
         require(errors, rule.selector() != null, name + ": 선택자가 없습니다.");
@@ -76,7 +80,37 @@ class PolicyValidator {
         for (RuleCondition condition : rule.conditions()) {
             require(errors, condition.type() != null && capabilities.conditions().contains(condition.type()),
                 name + ": 지원하지 않는 조건 " + condition.type());
+            if (condition.type() != null) {
+                validateCondition(condition, policy, name, errors);
+            }
         }
+    }
+
+    /**
+     * 조건 종류가 요구하는 값이 정책 데이터에 있는지 검사한다. 거주자 판정에는 관할 소속 국가가 필요하다.
+     */
+    private static void validateCondition(RuleCondition condition, PolicySnapshot policy, String name,
+                                          List<String> errors) {
+        String label = name + ": 조건 " + condition.type();
+        BigDecimal number = condition.number();
+        switch (condition.type().parameter()) {
+            case NUMBER -> require(errors, number != null && number.signum() >= 0, label + " 에는 0 이상의 숫자가 필요합니다.");
+            case WHOLE_NUMBER -> require(errors, number != null && number.signum() >= 0 && isWhole(number),
+                label + " 에는 0 이상의 정수가 필요합니다.");
+            case VALUES -> require(errors, !condition.values().isEmpty(), label + " 에는 값 목록이 필요합니다.");
+            case NONE -> { }
+        }
+        if (condition.type() == ConditionType.TRANSPORT_MODE_IN) {
+            Set<String> modes = Arrays.stream(TransportMode.values()).map(Enum::name).collect(Collectors.toSet());
+            require(errors, modes.containsAll(condition.values()), label + " 에 알 수 없는 이동 수단이 있습니다.");
+        }
+        if (condition.type() == ConditionType.RESIDENT || condition.type() == ConditionType.NON_RESIDENT) {
+            require(errors, !policy.memberCountries().isEmpty(), label + " 에는 관할 소속 국가가 필요합니다.");
+        }
+    }
+
+    private static boolean isWhole(BigDecimal number) {
+        return number.stripTrailingZeros().scale() <= 0;
     }
 
     private Map<String, Integer> validateSteps(List<TaxStep> steps, List<String> errors) {

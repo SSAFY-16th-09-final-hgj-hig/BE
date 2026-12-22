@@ -4,6 +4,9 @@ import com.segwanbiseo.server.domain.tax.calculator.allocation.AllocationUnit;
 import com.segwanbiseo.server.domain.tax.calculator.allocation.LimitMeasure;
 import com.segwanbiseo.server.domain.tax.calculator.allocation.MatchResult;
 import com.segwanbiseo.server.domain.tax.calculator.allocation.SelectorMatcher;
+import com.segwanbiseo.server.domain.tax.calculator.condition.ConditionEvaluators;
+import com.segwanbiseo.server.domain.tax.calculator.condition.ConditionResult;
+import com.segwanbiseo.server.domain.tax.calculator.dto.input.TravelerConditions;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AggregationScope;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceRule;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Disposition;
@@ -30,9 +33,11 @@ import java.util.Set;
  *
  * 규칙 하나의 처리 순서
  * 1. 아직 정해지지 않은 몫이 있는 물품 중 선택자에 해당하는 물품을 고른다.
- * 2. 측정할 수 없는 물품(예: 용량 미입력)은 면세하지 않고 onExcess 로 넘기며, 판정 불가로 표시한다.
- * 3. 집계 범위별로 사용량을 합해 모든 한도 이내면 전부 면세, 아니면 과세 방식 전략에 맡긴다.
- * 4. 면세되지 않은 몫은 onExcess 에 따라 과세하거나 다음 규칙으로 넘긴다.
+ * 2. 여행자가 적용 조건을 만족하지 않으면 고른 물품을 onIneligible 로 넘긴다 (INELIGIBLE).
+ *    조건에 필요한 입력이 없으면 만족한다고 가정해 계속 계산하고 판정 불가로 표시한다.
+ * 3. 측정할 수 없는 물품(예: 용량 미입력)은 면세하지 않고 onExcess 로 넘기며, 판정 불가로 표시한다.
+ * 4. 집계 범위별로 사용량을 합해 모든 한도 이내면 전부 면세, 아니면 과세 방식 전략에 맡긴다.
+ * 5. 면세되지 않은 몫은 onExcess 에 따라 과세하거나 다음 규칙으로 넘긴다.
  * 모든 규칙을 적용한 뒤에도 남은 몫은 과세한다 (해당하는 면세 규칙이 없는 물품).
  */
 public class AllowanceEngine {
@@ -40,27 +45,29 @@ public class AllowanceEngine {
     private static final String ALL_BUCKET = "ALL";
 
     private final Map<TaxationMode, ExceedStrategy> strategies = new EnumMap<>(TaxationMode.class);
+    private final ConditionEvaluators conditions;
 
-    public AllowanceEngine(List<ExceedStrategy> strategies) {
+    public AllowanceEngine(List<ExceedStrategy> strategies, ConditionEvaluators conditions) {
         strategies.forEach(strategy -> this.strategies.put(strategy.mode(), strategy));
+        this.conditions = conditions;
     }
 
     public Set<TaxationMode> supportedModes() {
         return strategies.keySet();
     }
 
-    public List<RuleEvaluation> evaluate(PolicySnapshot policy, List<AllocationUnit> units,
-                                         Comparator<AllocationUnit> deductionOrder) {
+    public List<RuleEvaluation> evaluate(PolicySnapshot policy, TravelerConditions traveler,
+                                         List<AllocationUnit> units, Comparator<AllocationUnit> deductionOrder) {
         List<RuleEvaluation> evaluations = policy.allowanceRules().stream()
             .sorted(Comparator.comparingInt(AllowanceRule::order).thenComparing(AllowanceRule::code))
-            .map(rule -> evaluateRule(rule, units, deductionOrder))
+            .map(rule -> evaluateRule(rule, policy, traveler, units, deductionOrder))
             .toList();
         units.stream().filter(AllocationUnit::inPool).forEach(AllocationUnit::taxRemaining);
         return evaluations;
     }
 
-    private RuleEvaluation evaluateRule(AllowanceRule rule, List<AllocationUnit> units,
-                                        Comparator<AllocationUnit> deductionOrder) {
+    private RuleEvaluation evaluateRule(AllowanceRule rule, PolicySnapshot policy, TravelerConditions traveler,
+                                        List<AllocationUnit> units, Comparator<AllocationUnit> deductionOrder) {
         Set<String> missing = new LinkedHashSet<>();
         List<LimitMeasure> limits = rule.limits().stream().map(LimitMeasure::of).toList();
 
@@ -81,6 +88,15 @@ public class AllowanceEngine {
                 ? List.of(usage(ALL_BUCKET, List.of(), limits, rule)) : List.of();
             return evaluation(rule, RuleStatus.NO_ITEMS, missing, buckets);
         }
+
+        Set<String> conditionMissing = new LinkedHashSet<>();
+        ConditionResult eligibility = conditions.evaluateAll(rule.conditions(), traveler, policy, conditionMissing);
+        if (eligibility == ConditionResult.FALSE) {
+            matched.forEach(unit -> dispose(unit, rule.onIneligible()));
+            return new RuleEvaluation(rule.code(), RuleStatus.INELIGIBLE, RuleStatus.INELIGIBLE,
+                Set.copyOf(missing), List.of(), false);
+        }
+        missing.addAll(conditionMissing);
 
         List<AllocationUnit> measurable = new ArrayList<>();
         for (AllocationUnit unit : matched) {
