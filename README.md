@@ -25,6 +25,7 @@ cp .env.example .env
 - `JWT_SECRET`: JWT 서명 키 (Base64, 32바이트 이상). 비어 있으면 서버가 시작되지 않습니다.
     - Mac: `openssl rand -base64 32`
     - Windows(cmd): `"C:\Program Files\Git\usr\bin\openssl.exe" rand -base64 32`
+- `KCS_SERVICE_KEY`: 관세청 과세환율 수집용 공공데이터포털 인증키 (선택). [관세청_관세환율정보(GW)](https://www.data.go.kr/data/15101230/openapi.do)에서 활용신청 후 **Decoding** 키를 넣습니다. 비어 있으면 환율 수집을 건너뜁니다.
 
 ### 2. MySQL 실행
 
@@ -219,7 +220,7 @@ throw new GeneralException(MemberErrorCode.MEMBER_NOT_FOUND);
 | `test` | H2 (MySQL 모드) | create-drop |
 | `prod` | MySQL | validate |
 
-운영 환경에서는 `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`를 주입합니다.
+운영 환경에서는 `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `KCS_SERVICE_KEY`를 주입합니다.
 
 ## 협업 규칙
 

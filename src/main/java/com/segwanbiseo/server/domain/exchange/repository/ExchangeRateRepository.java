@@ -16,4 +16,9 @@ public interface ExchangeRateRepository extends JpaRepository<ExchangeRate, Long
 
     Optional<ExchangeRate> findBySourceAndBaseCurrencyAndQuoteCurrencyAndValidFrom(
         RateSource source, String baseCurrency, String quoteCurrency, LocalDate validFrom);
+
+    /**
+     * 출처에 저장된 가장 최근 고시 기간. 수집이 빠진 기간을 찾는 데 쓴다
+     */
+    Optional<ExchangeRate> findFirstBySourceOrderByValidFromDesc(RateSource source);
 }

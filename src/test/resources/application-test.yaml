@@ -17,3 +17,9 @@ jwt:
     dGVzdC1vbmx5LWp3dC1zZWNyZXQta2V5LW5vdC1mb3ItcHJvZHVjdGlvbi11c2U=
   access-token-expiration: 30m
   refresh-token-expiration: 14d
+
+exchange:
+  collect:
+    enabled: false  # 테스트 중 외부 API 를 부르지 않는다
+  kcs:
+    service-key:
