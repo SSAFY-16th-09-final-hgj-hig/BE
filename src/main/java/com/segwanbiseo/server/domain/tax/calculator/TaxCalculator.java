@@ -7,14 +7,22 @@ import com.segwanbiseo.server.domain.tax.calculator.allowance.ExcessOnlyStrategy
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.CalculationRequest;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.TaxableItem;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxStep;
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.CalculationResult;
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.ItemAssessment;
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.RuleEvaluation;
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.RuleStatus;
 import com.segwanbiseo.server.domain.tax.calculator.support.Decimals;
+import com.segwanbiseo.server.domain.tax.calculator.tax.LineTax;
+import com.segwanbiseo.server.domain.tax.calculator.tax.RateStepStrategy;
+import com.segwanbiseo.server.domain.tax.calculator.tax.TaxBase;
+import com.segwanbiseo.server.domain.tax.calculator.tax.TaxStepEngine;
+import com.segwanbiseo.server.domain.tax.calculator.tax.TaxStepStrategy;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,26 +37,28 @@ import org.springframework.stereotype.Component;
  * 계산 순서
  * 1. 품목 행을 물품 1개 단위로 나눈다.
  * 2. 한도 규칙을 순서대로 적용해 면세 몫과 과세 몫을 정한다.
- * 3. 품목 행별로 면세·과세 금액을 모은다.
- * (세금 단계, 감면·가산, 수취자 분배는 다음 단계에서 붙는다. 그전까지 세액·분배 결과는 비어 있다.)
+ * 3. 품목 행별 과세 몫에 세금 단계를 적용한다.
+ * (감면·가산, 절사, 수취자 분배는 다음 단계에서 붙는다. 그전까지 신고 상황별 세액·분배 결과는 비어 있다.)
  */
 @Component
 public class TaxCalculator {
 
     private final AllowanceEngine allowanceEngine;
+    private final TaxStepEngine stepEngine;
     private final PolicyValidator validator;
 
-    public TaxCalculator(List<ExceedStrategy> exceedStrategies) {
+    public TaxCalculator(List<ExceedStrategy> exceedStrategies, List<TaxStepStrategy> stepStrategies) {
         this.allowanceEngine = new AllowanceEngine(exceedStrategies);
+        this.stepEngine = new TaxStepEngine(stepStrategies);
         this.validator = new PolicyValidator(new EngineCapabilities(allowanceEngine.supportedModes(), Set.of(),
-            Set.of(), Set.of()));
+            stepEngine.supportedTypes(), Set.of()));
     }
 
     /**
      * 기본 전략으로 만든 계산기 (스프링 없이 쓸 때)
      */
     public static TaxCalculator withDefaults() {
-        return new TaxCalculator(List.of(new ExcessOnlyStrategy()));
+        return new TaxCalculator(List.of(new ExcessOnlyStrategy()), List.of(new RateStepStrategy()));
     }
 
     public CalculationResult calculate(CalculationRequest request) {
@@ -60,14 +70,23 @@ public class TaxCalculator {
         List<AllocationUnit> units = unitsByLine.stream().flatMap(List::stream).toList();
         List<RuleEvaluation> evaluations = allowanceEngine.evaluate(policy, units, inputOrder());
 
+        List<List<TaxStep>> components = TaxStepEngine.componentsInOrder(policy.taxSteps());
+        Set<String> warnings = new LinkedHashSet<>();
         List<ItemAssessment> assessments = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
-            assessments.add(assess(items.get(i), unitsByLine.get(i)));
+            TaxableItem item = items.get(i);
+            List<AllocationUnit> lineUnits = unitsByLine.get(i);
+            LineTax tax = stepEngine.compute(components, new TaxBase(item, taxableValue(item, lineUnits)));
+            if (tax.noStep()) {
+                warnings.add("NO_TAX_STEP:" + item.itemId());
+            }
+            assessments.add(assess(item, lineUnits, tax));
         }
-        boolean indeterminate = evaluations.stream().anyMatch(e -> e.status() == RuleStatus.INDETERMINATE);
+        boolean indeterminate = evaluations.stream().anyMatch(e -> e.status() == RuleStatus.INDETERMINATE)
+            || !warnings.isEmpty();
         List<Long> deductionOrder = items.stream().map(TaxableItem::itemId).toList();
         return new CalculationResult(policy.jurisdictionCode(), policy.limitCurrency(), policy.taxCurrency(),
-            evaluations, assessments, deductionOrder, List.of(), List.of(), Set.of(), indeterminate);
+            evaluations, assessments, deductionOrder, List.of(), List.of(), Set.copyOf(warnings), indeterminate);
     }
 
     private static List<List<AllocationUnit>> expand(List<TaxableItem> items) {
@@ -90,7 +109,15 @@ public class TaxCalculator {
         return Comparator.comparingInt(AllocationUnit::lineIndex).thenComparingInt(AllocationUnit::unitIndex);
     }
 
-    private static ItemAssessment assess(TaxableItem item, List<AllocationUnit> units) {
+    /**
+     * 품목 행의 과세 대상 금액 = 행 금액 x (과세 몫 합 / 수량)
+     */
+    private static BigDecimal taxableValue(TaxableItem item, List<AllocationUnit> units) {
+        BigDecimal taxed = units.stream().map(AllocationUnit::taxable).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return item.taxValue().multiply(Decimals.div(taxed, BigDecimal.valueOf(item.quantity())));
+    }
+
+    private static ItemAssessment assess(TaxableItem item, List<AllocationUnit> units, LineTax tax) {
         BigDecimal quantity = BigDecimal.valueOf(item.quantity());
         BigDecimal exempt = units.stream().map(AllocationUnit::exempt).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal taxed = units.stream().map(AllocationUnit::taxable).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -99,6 +126,12 @@ public class TaxCalculator {
             Decimals.report(item.taxValue().multiply(Decimals.div(exempt, quantity))),
             Decimals.report(item.taxValue().multiply(Decimals.div(taxed, quantity))),
             Decimals.report(item.limitValue().multiply(Decimals.div(taxed, quantity))),
-            rules, Map.of(), BigDecimal.ZERO);
+            rules, report(tax.components()), Decimals.report(tax.total()));
+    }
+
+    private static Map<String, BigDecimal> report(Map<String, BigDecimal> components) {
+        Map<String, BigDecimal> reported = new LinkedHashMap<>();
+        components.forEach((key, value) -> reported.put(key, Decimals.report(value)));
+        return reported;
     }
 }

@@ -14,6 +14,7 @@ import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Disposition;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.ItemSelector;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RoundingRule;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxStep;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxationMode;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -41,13 +42,39 @@ final class Fixtures {
             TaxationMode.EXCESS_ONLY, Disposition.TAXABLE, Disposition.TAXABLE, List.of());
     }
 
-    static PolicySnapshot policy(AllowanceRule... rules) {
+    /**
+     * 한국형 세금 단계
+     * - 일반 품목·향수: 간이세율 15%, 의류는 18% (같은 SIMPLE 항목에서 더 구체적인 단계가 우선)
+     * - 주류: 관세 30% -> 주세 (과세 가격 + 관세) x 72% (와인 30%) -> 교육세 주세 x 30%
+     *   -> 부가세 (과세 가격 + 관세 + 주세 + 교육세) x 10%
+     * - 담배: 이 단계에서는 세율을 넣지 않는다 (세율 미확보 경고 확인용)
+     */
+    static List<TaxStep> krSteps() {
+        ItemSelector liquor = ItemSelector.of(ItemCategory.LIQUOR);
+        return List.of(
+            TaxStep.rate("SIMPLE", 5, ItemSelector.of(ItemCategory.GENERAL, ItemCategory.PERFUME), new BigDecimal("0.15")),
+            TaxStep.rate("SIMPLE", 5, ItemSelector.of(ItemCategory.GENERAL).withTaxClasses("CLOTHING"),
+                new BigDecimal("0.18")),
+            TaxStep.rate("CUSTOMS", 10, liquor, new BigDecimal("0.30")),
+            TaxStep.rate("LIQUOR_TAX", 20, liquor, new BigDecimal("0.72"), TaxStep.BASE, "CUSTOMS"),
+            TaxStep.rate("LIQUOR_TAX", 20, ItemSelector.of(ItemCategory.LIQUOR).withSubcategories("WINE"),
+                new BigDecimal("0.30"), TaxStep.BASE, "CUSTOMS"),
+            TaxStep.rate("EDUCATION_TAX", 30, liquor, new BigDecimal("0.30"), "LIQUOR_TAX"),
+            TaxStep.rate("VAT", 40, liquor, new BigDecimal("0.10"), TaxStep.BASE, "CUSTOMS", "LIQUOR_TAX",
+                "EDUCATION_TAX"));
+    }
+
+    static PolicySnapshot policy(List<TaxStep> steps, AllowanceRule... rules) {
         return new PolicySnapshot("KR", Set.of("KR"), "USD", "KRW", new RoundingRule(0, RoundingMode.DOWN),
-            DeductionOrder.HIGHEST_RATE_FIRST, List.of(rules), List.of(), List.of());
+            DeductionOrder.HIGHEST_RATE_FIRST, List.of(rules), steps, List.of());
+    }
+
+    static PolicySnapshot policy(AllowanceRule... rules) {
+        return policy(List.of(), rules);
     }
 
     static PolicySnapshot kr() {
-        return policy(krGeneral(Comparison.LTE));
+        return policy(krSteps(), krGeneral(Comparison.LTE));
     }
 
     static ItemBuilder item(long id, ItemCategory category) {
