@@ -327,6 +327,112 @@ class ItemApiTest {
             .andExpect(jsonPath("$.code").value("COMMON_401"));
     }
 
+    @Test
+    void 계산용_속성을_함께_등록하고_조회할_수_있다() throws Exception {
+        Long liquorId = createItem(myTrip, """
+            {"itemName":"야마자키 12년","category":"LIQUOR","currency":"JPY","unitPrice":15000,"quantity":2,
+             "volumeMl":700,"subcategory":"SPIRIT","alcoholPercent":43,"purchaseChannel":"DUTY_FREE"}
+            """);
+        Long tobaccoId = createItem(myTrip, """
+            {"itemName":"말보로 1보루","category":"TOBACCO","currency":"JPY","unitPrice":6000,
+             "subcategory":"CIGARETTE","piecesPerUnit":200,"purchaseChannel":"DUTY_FREE"}
+            """);
+        Long coatId = createItem(myTrip, """
+            {"itemName":"코트","category":"GENERAL","currency":"JPY","unitPrice":30000,"taxClass":"CLOTHING",
+             "massGram":1200,"purchaseChannel":"LOCAL"}
+            """);
+
+        mockMvc.perform(get("/api/v1/items/{itemId}", liquorId).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.subcategory").value("SPIRIT"))
+            .andExpect(jsonPath("$.result.alcoholPercent").value(43))
+            .andExpect(jsonPath("$.result.volumeMl").value(700))
+            .andExpect(jsonPath("$.result.quantity").value(2));
+        mockMvc.perform(get("/api/v1/items/{itemId}", tobaccoId).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.subcategory").value("CIGARETTE"))
+            .andExpect(jsonPath("$.result.piecesPerUnit").value(200));
+        mockMvc.perform(get("/api/v1/items/{itemId}", coatId).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.taxClass").value("CLOTHING"))
+            .andExpect(jsonPath("$.result.massGram").value(1200))
+            .andExpect(jsonPath("$.result.subcategory").doesNotExist());
+    }
+
+    @Test
+    void 그룹_키를_생략하면_정규화한_품목명을_쓰고_지정하면_그_값을_쓴다() throws Exception {
+        Long byName = createItem(myTrip, generalItem("  Tokyo   Banana "));
+        Long explicit = createItem(myTrip, """
+            {"itemName":"도쿄바나나 8개입","groupKey":" Tokyo Banana ","category":"GENERAL","currency":"JPY",
+             "unitPrice":1000,"purchaseChannel":"LOCAL"}
+            """);
+
+        mockMvc.perform(get("/api/v1/items/{itemId}", byName).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.groupKey").doesNotExist())
+            .andExpect(jsonPath("$.result.effectiveGroupKey").value("tokyo banana"));
+        mockMvc.perform(get("/api/v1/items/{itemId}", explicit).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.groupKey").value("tokyo banana"))
+            .andExpect(jsonPath("$.result.effectiveGroupKey").value("tokyo banana"));
+    }
+
+    @Test
+    void 카테고리에_맞지_않는_속성은_등록할_수_없다() throws Exception {
+        String[][] cases = {
+            {"{\"itemName\":\"와인\",\"category\":\"LIQUOR\",\"volumeMl\":750,\"subcategory\":\"CIGAR\"", "ITEM_400_2"},
+            {"{\"itemName\":\"초콜릿\",\"category\":\"GENERAL\",\"subcategory\":\"WINE\"", "ITEM_400_2"},
+            {"{\"itemName\":\"향수\",\"category\":\"PERFUME\",\"volumeMl\":50,\"alcoholPercent\":80", "ITEM_400_3"},
+            {"{\"itemName\":\"과자\",\"category\":\"GENERAL\",\"piecesPerUnit\":20", "ITEM_400_4"},
+            {"{\"itemName\":\"위스키\",\"category\":\"LIQUOR\",\"volumeMl\":700,\"taxClass\":\"CLOTHING\"", "ITEM_400_5"},
+        };
+        for (String[] c : cases) {
+            mockMvc.perform(post("/api/v1/trips/{tripId}/items", myTrip.getId())
+                    .with(loginAs(me))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(c[0] + ",\"currency\":\"USD\",\"unitPrice\":10,\"purchaseChannel\":\"LOCAL\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(c[1]));
+        }
+    }
+
+    @Test
+    void 계산용_속성이_범위를_벗어나면_검증_에러를_반환한다() throws Exception {
+        String[] invalid = {
+            "\"category\":\"LIQUOR\",\"volumeMl\":700,\"alcoholPercent\":0",
+            "\"category\":\"LIQUOR\",\"volumeMl\":700,\"alcoholPercent\":100.5",
+            "\"category\":\"TOBACCO\",\"piecesPerUnit\":0",
+            "\"category\":\"GENERAL\",\"massGram\":-1",
+            "\"category\":\"GENERAL\",\"subcategory\":\"SAKE\"",
+            "\"category\":\"GENERAL\",\"groupKey\":\"" + "a".repeat(101) + "\"",
+        };
+        for (String fields : invalid) {
+            mockMvc.perform(post("/api/v1/trips/{tripId}/items", myTrip.getId())
+                    .with(loginAs(me))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"itemName\":\"상품\"," + fields
+                        + ",\"currency\":\"USD\",\"unitPrice\":10,\"purchaseChannel\":\"LOCAL\"}"))
+                .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void 수정할_때_속성을_생략하면_비워진다() throws Exception {
+        Long itemId = createItem(myTrip, """
+            {"itemName":"와인","category":"LIQUOR","currency":"EUR","unitPrice":20,"volumeMl":750,
+             "subcategory":"WINE","alcoholPercent":13.5,"groupKey":"보르도","purchaseChannel":"LOCAL"}
+            """);
+
+        mockMvc.perform(put("/api/v1/items/{itemId}", itemId)
+                .with(loginAs(me))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"itemName":"와인","category":"LIQUOR","currency":"EUR","unitPrice":20,"volumeMl":750,"purchaseChannel":"LOCAL"}
+                    """))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/items/{itemId}", itemId).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.subcategory").doesNotExist())
+            .andExpect(jsonPath("$.result.alcoholPercent").doesNotExist())
+            .andExpect(jsonPath("$.result.groupKey").doesNotExist())
+            .andExpect(jsonPath("$.result.effectiveGroupKey").value("와인"));
+    }
+
     private Member saveMember(String email, String nickname) {
         Member member = Member.builder()
             .email(email)

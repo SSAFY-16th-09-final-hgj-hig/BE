@@ -278,3 +278,7 @@ throw new GeneralException(MemberErrorCode.MEMBER_NOT_FOUND);
 
 - `.editorconfig`를 따릅니다. (UTF-8, LF, 들여쓰기 4칸 / yaml·json 2칸)
 - 테스트 메서드 이름은 한글로 동작을 설명합니다. (예: `존재하지_않는_회원을_조회하면_예외가_발생한다`)
+
+## 문서
+
+- [여행자와 수취자](docs/traveler-and-recipient.md): 면세 한도 판정 기준(여행자)과 세액 분배 기준(수취자)의 차이, 엔진 입력 변환 규칙
