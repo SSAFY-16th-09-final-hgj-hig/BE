@@ -11,12 +11,15 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.segwanbiseo.server.domain.exchange.collector.FetchedRate;
 import com.segwanbiseo.server.domain.exchange.collector.RateFetchException;
+import java.io.IOException;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -76,6 +79,44 @@ class KcsExchangeRateProviderTest {
         server.verify();
     }
 
+    private void respondWithFile(String name) throws IOException {
+        byte[] body = new ClassPathResource("exchange/" + name).getContentAsByteArray();
+        // 실제 응답처럼 charset 없는 application/xml
+        server.expect(requestTo(Matchers.startsWith(BASE_URL)))
+            .andRespond(withSuccess(body, MediaType.APPLICATION_XML));
+    }
+
+    @Test
+    void 실제_관세청_응답을_1단위당_원화_환율로_읽는다() throws IOException {
+        // 2026-12-22 에 받은 실제 응답 (58개 통화, 원화 포함)
+        respondWithFile("kcs-import-20261222.xml");
+
+        List<FetchedRate> rates = provider.fetch(LocalDate.of(2026, 12, 22));
+
+        assertThat(rates).hasSize(57)
+            .allSatisfy(rate -> {
+                assertThat(rate.quoteCurrency()).isEqualTo("KRW");
+                assertThat(rate.validFrom()).isEqualTo(LocalDate.of(2026, 12, 20));
+                assertThat(rate.validTo()).isEqualTo(LocalDate.of(2026, 12, 26));
+            })
+            .extracting(FetchedRate::baseCurrency).doesNotContain("KRW").contains("USD", "JPY", "EUR", "CNY");
+        assertThat(rateOf(rates, "USD")).isEqualByComparingTo("1337.88");
+        assertThat(rateOf(rates, "JPY")).isEqualByComparingTo("8.2709");
+        assertThat(rateOf(rates, "IDR")).isEqualByComparingTo("0.0727");
+        assertThat(rateOf(rates, "VND")).isEqualByComparingTo("0.0513");
+    }
+
+    private static BigDecimal rateOf(List<FetchedRate> rates, String currency) {
+        return rates.stream().filter(rate -> rate.baseCurrency().equals(currency)).findFirst().orElseThrow().rate();
+    }
+
+    @Test
+    void 아직_고시_전인_주는_빈_목록이다() throws IOException {
+        respondWithFile("kcs-import-not-yet-published.xml");
+
+        assertThat(provider.fetch(LocalDate.of(2026, 12, 27))).isEmpty();
+    }
+
     @Test
     void 수입_환율을_원화_기준으로_읽고_적용개시일부터_7일간_유효하다() {
         respond(success(
@@ -90,18 +131,6 @@ class KcsExchangeRateProviderTest {
         assertThat(usd.rate()).isEqualByComparingTo("1450.5");
         assertThat(usd.validFrom()).isEqualTo(LocalDate.of(2026, 12, 27));
         assertThat(usd.validTo()).isEqualTo(LocalDate.of(2027, 1, 2));
-    }
-
-    @Test
-    void 화폐단위명에_단위가_있으면_1단위당_환율로_바꾼다() {
-        respond(success(
-            item("JP", "Japanese Yen(100)", "925.3", "JPY", "2"),
-            item("ID", "100 Rupiah", "8.7", "IDR", "2")));
-
-        List<FetchedRate> rates = provider.fetch(LocalDate.of(2026, 12, 29));
-
-        assertThat(rates.get(0).rate()).isEqualByComparingTo("9.253");
-        assertThat(rates.get(1).rate()).isEqualByComparingTo("0.087");
     }
 
     @Test
@@ -194,12 +223,4 @@ class KcsExchangeRateProviderTest {
         assertThat(provider.isEnabled()).isTrue();
     }
 
-    @Test
-    void 화폐단위명에서_단위를_읽는다() {
-        assertThat(KcsResponseParser.unitOf("US Dollar")).isEqualTo(1);
-        assertThat(KcsResponseParser.unitOf("Japanese Yen (100)")).isEqualTo(100);
-        assertThat(KcsResponseParser.unitOf("100 Yen")).isEqualTo(100);
-        assertThat(KcsResponseParser.unitOf("Special Drawing Rights 2")).isEqualTo(1);
-        assertThat(KcsResponseParser.unitOf(null)).isEqualTo(1);
-    }
 }

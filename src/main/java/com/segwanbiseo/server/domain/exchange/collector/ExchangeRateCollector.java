@@ -63,7 +63,7 @@ public class ExchangeRateCollector {
             try {
                 List<FetchedRate> rates = retryTemplate.execute(() -> provider.fetch(date));
                 if (rates.isEmpty()) {
-                    log.warn("환율 수집 결과 없음: {} {}", provider.source(), date);
+                    log.warn("환율 수집 결과 없음 (아직 고시 전일 수 있음, 다음 수집에서 다시 받음): {} {}", provider.source(), date);
                     failed.add(date);
                     continue;
                 }

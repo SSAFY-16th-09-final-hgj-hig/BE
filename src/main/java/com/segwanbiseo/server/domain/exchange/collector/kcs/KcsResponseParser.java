@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
@@ -28,6 +27,9 @@ import org.xml.sax.InputSource;
 /**
  * 관세청 관세환율 XML 응답 해석.
  * 항목: cntySgn(국가), mtryUtNm(화폐단위명), fxrt(환율, 원), currSgn(통화), aplyBgnDt(적용개시일 yyyyMMdd), imexTp(1 수출, 2 수입)
+ *
+ * <p>실제 응답 확인 (2026-12-22): 모든 통화가 1 단위당 원화 (JPY 8.2709, IDR 0.0727, VND 0.0513),
+ * 적용개시일은 일요일, 원화(KRW 1) 항목이 포함되고, 아직 고시 전인 주는 정상 코드에 항목 0개로 온다.
  */
 @Slf4j
 final class KcsResponseParser {
@@ -38,9 +40,6 @@ final class KcsResponseParser {
     private static final int RATE_SCALE = 8;
     private static final DateTimeFormatter DATE = DateTimeFormatter.BASIC_ISO_DATE;
     private static final Pattern CURRENCY = Pattern.compile("^[A-Z]{3}$");
-    // 화폐단위명에 붙은 단위 (예: "Japanese Yen(100)", "100 Yen") -> 그 단위당 환율이므로 나눈다
-    private static final Pattern UNIT_IN_PARENS = Pattern.compile("\\(\\s*(\\d+)\\s*\\)");
-    private static final Pattern UNIT_PREFIX = Pattern.compile("^\\s*(\\d+)\\s+\\D");
     // 공공데이터포털 게이트웨이 오류 중 다시 시도할 만한 것 (일시적 서비스 오류)
     private static final Set<String> RETRYABLE_GATEWAY_CODES = Set.of("01", "04", "05");
 
@@ -86,9 +85,7 @@ final class KcsResponseParser {
                 log.warn("관세청 환율 항목을 건너뜀: {} 환율 {}", currency, quoted);
                 return Optional.empty();
             }
-            int unit = unitOf(text(item, "mtryUtNm"));
-            BigDecimal rate = quoted.divide(BigDecimal.valueOf(unit), RATE_SCALE, RoundingMode.HALF_EVEN)
-                .stripTrailingZeros();
+            BigDecimal rate = quoted.setScale(Math.min(quoted.scale(), RATE_SCALE), RoundingMode.HALF_EVEN);
             LocalDate validFrom = LocalDate.parse(trim(text(item, "aplyBgnDt")), DATE);
             // 관세청 과세환율은 주 단위 (일요일 ~ 토요일)
             return Optional.of(new FetchedRate(currency, KRW, rate, validFrom, validFrom.plusDays(6)));
@@ -96,18 +93,6 @@ final class KcsResponseParser {
             log.warn("관세청 환율 항목을 건너뜀: {} 값 형식 오류 ({})", currency, e.getMessage());
             return Optional.empty();
         }
-    }
-
-    static int unitOf(String unitName) {
-        if (unitName == null) {
-            return 1;
-        }
-        Matcher parens = UNIT_IN_PARENS.matcher(unitName);
-        if (parens.find()) {
-            return Integer.parseInt(parens.group(1));
-        }
-        Matcher prefix = UNIT_PREFIX.matcher(unitName);
-        return prefix.find() ? Integer.parseInt(prefix.group(1)) : 1;
     }
 
     /**
