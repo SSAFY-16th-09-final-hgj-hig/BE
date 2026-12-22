@@ -55,6 +55,8 @@ RAG는 기본으로 꺼져 있어, 쓰지 않으면 아래 설정과 PGVector �
 
 3. 서버를 실행하면 `src/main/resources/rag/regulations`의 규정 문서 중 바뀐 것만 색인합니다.
 
+AI 질의(`POST /api/v1/ai/chat`)도 RAG를 켜야 동작하며, 꺼져 있으면 `503`을 반환합니다. 하루 질문 한도와 모델은 `.env`의 `AI_CHAT_DAILY_LIMIT`, `AI_CHAT_MODEL`로 바꿀 수 있습니다.
+
 ## 테스트
 
 ```bash
