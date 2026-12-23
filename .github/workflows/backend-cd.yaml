@@ -1,0 +1,81 @@
+name: Backend CD
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: segwanbiseo-backend-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Test and build executable JAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon clean test bootJar
+
+          mapfile -t jars < <(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-plain.jar')
+          if [ "${#jars[@]}" -ne 1 ]; then
+            echo "Expected one executable JAR, found ${#jars[@]}"
+            exit 1
+          fi
+          cp "${jars[0]}" "$RUNNER_TEMP/app.jar"
+
+      - name: Deploy to web EC2
+        shell: bash
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          : "${EC2_HOST:?EC2_HOST is required}"
+          : "${EC2_SSH_KEY:?EC2_SSH_KEY is required}"
+          : "${EC2_KNOWN_HOSTS:?EC2_KNOWN_HOSTS is required}"
+
+          umask 077
+          ssh_dir="$(mktemp -d)"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$EC2_SSH_KEY" > "$ssh_dir/deploy_key"
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+
+          ssh_opts=(
+            -i "$ssh_dir/deploy_key"
+            -o "UserKnownHostsFile=$ssh_dir/known_hosts"
+            -o StrictHostKeyChecking=yes
+            -o IdentitiesOnly=yes
+            -o BatchMode=yes
+            -o ConnectTimeout=15
+          )
+          target="ubuntu@$EC2_HOST"
+
+          ssh "${ssh_opts[@]}" "$target" \
+            'cd "$HOME/segwan-web" && test -f compose.yaml && test -f .env && mkdir -p backend && sudo -n docker compose config --quiet'
+
+          scp "${ssh_opts[@]}" "$RUNNER_TEMP/app.jar" \
+            "$target:segwan-web/app.jar.incoming"
