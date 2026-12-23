@@ -11,6 +11,7 @@ import com.segwanbiseo.server.domain.item.exception.ItemErrorCode;
 import com.segwanbiseo.server.domain.item.mapper.ItemMapper;
 import com.segwanbiseo.server.domain.item.repository.PurchaseItemRepository;
 import com.segwanbiseo.server.domain.member.entity.Member;
+import com.segwanbiseo.server.domain.receipt.entity.Receipt;
 import com.segwanbiseo.server.domain.recipient.entity.Recipient;
 import com.segwanbiseo.server.domain.recipient.service.RecipientReader;
 import com.segwanbiseo.server.domain.trip.entity.Trip;
@@ -23,6 +24,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -63,9 +65,25 @@ public class ItemServiceImpl implements ItemService {
         Trip trip = tripReader.getMyTrip(memberId, tripId);
         Recipient recipient = resolveRecipient(trip.getMember(), request);
 
-        PurchaseItem item = purchaseItemRepository.save(itemMapper.toPurchaseItem(trip, recipient, request));
+        PurchaseItem item = purchaseItemRepository.save(itemMapper.toPurchaseItem(trip, recipient, null, request));
 
         return itemMapper.toItemIdResponse(item);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<ItemIdResponse> createReceiptItems(Receipt receipt, List<ItemRequest> requests) {
+        requests.forEach(this::validateItem);
+        Trip trip = receipt.getTrip();
+
+        List<PurchaseItem> items = requests.stream()
+            .map(request -> itemMapper.toPurchaseItem(
+                trip, resolveRecipient(trip.getMember(), request), receipt, request))
+            .toList();
+
+        return purchaseItemRepository.saveAll(items).stream()
+            .map(itemMapper::toItemIdResponse)
+            .toList();
     }
 
     @Override
