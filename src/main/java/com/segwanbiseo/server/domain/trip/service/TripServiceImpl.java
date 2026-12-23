@@ -101,6 +101,8 @@ public class TripServiceImpl implements TripService {
         return tripMapper.toTripIdResponse(trip);
     }
 
+    @Override
+    @Transactional
     public void deleteTrip(Long memberId, Long tripId) {
         Trip trip = tripReader.getMyTrip(memberId, tripId);
         trip.delete();
