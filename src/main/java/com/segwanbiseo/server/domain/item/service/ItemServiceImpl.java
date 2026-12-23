@@ -59,6 +59,7 @@ public class ItemServiceImpl implements ItemService {
     @Transactional
     public ItemIdResponse createItem(Long memberId, Long tripId, ItemRequest request) {
         validateItem(request);
+        recipientReader.lockOwner(memberId);
         Trip trip = tripReader.getMyTrip(memberId, tripId);
         Recipient recipient = resolveRecipient(trip.getMember(), request);
 
@@ -75,6 +76,7 @@ public class ItemServiceImpl implements ItemService {
     @Override
     @Transactional
     public ItemIdResponse updateItem(Long memberId, Long itemId, ItemRequest request) {
+        recipientReader.lockOwner(memberId);
         PurchaseItem item = findMyItem(memberId, itemId);
         validateItem(request);
         // PUT 전체 교체이므로 수취자를 생략하면 본인으로 바뀐다

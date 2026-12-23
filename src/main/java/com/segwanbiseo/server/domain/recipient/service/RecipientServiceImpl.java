@@ -2,7 +2,6 @@ package com.segwanbiseo.server.domain.recipient.service;
 
 import com.segwanbiseo.server.domain.item.repository.PurchaseItemRepository;
 import com.segwanbiseo.server.domain.member.entity.Member;
-import com.segwanbiseo.server.domain.member.repository.MemberRepository;
 import com.segwanbiseo.server.domain.recipient.dto.request.RecipientCreateRequest;
 import com.segwanbiseo.server.domain.recipient.dto.response.RecipientIdResponse;
 import com.segwanbiseo.server.domain.recipient.dto.response.RecipientResponse;
@@ -10,7 +9,6 @@ import com.segwanbiseo.server.domain.recipient.entity.Recipient;
 import com.segwanbiseo.server.domain.recipient.exception.RecipientErrorCode;
 import com.segwanbiseo.server.domain.recipient.mapper.RecipientMapper;
 import com.segwanbiseo.server.domain.recipient.repository.RecipientRepository;
-import com.segwanbiseo.server.global.exception.ErrorCode;
 import com.segwanbiseo.server.global.exception.GeneralException;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +23,6 @@ public class RecipientServiceImpl implements RecipientService {
     private final RecipientRepository recipientRepository;
     private final RecipientReader recipientReader;
     private final PurchaseItemRepository purchaseItemRepository;
-    private final MemberRepository memberRepository;
     private final RecipientMapper recipientMapper;
 
     @Override
@@ -48,11 +45,11 @@ public class RecipientServiceImpl implements RecipientService {
         if (Recipient.SELF_NAME.equals(name)) {
             throw new GeneralException(RecipientErrorCode.RESERVED_RECIPIENT_NAME);
         }
+        Member member = recipientReader.lockOwner(memberId);
         // 본인 수취자가 아직 없으면 먼저 만들어 둔다 (목록 조회 전에 추가하는 경우 대비)
-        createSelfRecipientIfAbsent(memberId);
+        recipientReader.getOrCreateSelf(member);
         validateDuplicatedName(memberId, name);
 
-        Member member = findMember(memberId);
         Recipient recipient = recipientRepository.save(recipientMapper.toRecipient(member, name));
 
         return recipientMapper.toRecipientIdResponse(recipient);
@@ -61,6 +58,7 @@ public class RecipientServiceImpl implements RecipientService {
     @Override
     @Transactional
     public void deleteRecipient(Long memberId, Long recipientId) {
+        recipientReader.lockOwner(memberId); // 확인하는 사이 이 수취자로 품목이 등록되지 않게 한다
         Recipient recipient = recipientReader.getMyRecipient(memberId, recipientId);
 
         if (recipient.isSelf()) {
@@ -77,20 +75,12 @@ public class RecipientServiceImpl implements RecipientService {
     @Override
     @Transactional
     public void createSelfRecipientIfAbsent(Long memberId) {
-        if (recipientRepository.existsByMemberIdAndIsSelfTrueAndDeletedAtIsNull(memberId)) {
-            return;
-        }
-        recipientReader.getOrCreateSelf(findMember(memberId));
+        recipientReader.getOrCreateSelf(recipientReader.lockOwner(memberId));
     }
 
     private void validateDuplicatedName(Long memberId, String name) {
         if (recipientRepository.existsByMemberIdAndNameAndDeletedAtIsNull(memberId, name)) {
             throw new GeneralException(RecipientErrorCode.DUPLICATED_RECIPIENT_NAME);
         }
-    }
-
-    private Member findMember(Long memberId) {
-        return memberRepository.findById(memberId)
-            .orElseThrow(() -> new GeneralException(ErrorCode.RESOURCE_NOT_FOUND));
     }
 }
