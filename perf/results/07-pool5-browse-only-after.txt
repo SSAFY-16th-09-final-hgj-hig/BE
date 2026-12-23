@@ -1,0 +1,75 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{name:exchange-rate}
+    ✓ 'p(95)<5000' p(95)=21.28ms
+
+    http_req_duration{name:items}
+    ✓ 'p(95)<5000' p(95)=22ms
+
+    http_req_duration{name:login}
+    ✓ 'p(95)<5000' p(95)=0s
+
+    http_req_duration{name:tax-estimate}
+    ✓ 'p(95)<5000' p(95)=24.29ms
+
+    http_req_duration{name:trip}
+    ✓ 'p(95)<5000' p(95)=21.72ms
+
+    http_req_duration{name:trips}
+    ✓ 'p(95)<5000' p(95)=21.78ms
+
+    http_req_duration{scenario:browse}
+    ✓ 'p(95)<5000' p(95)=22.34ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+    http_reqs{name:login}
+    ✓ 'count>=0' count=0
+
+    http_reqs{scenario:browse}
+    ✓ 'count>=0' count=226720
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 226720  1888.64508/s
+    checks_succeeded...: 100.00% 226720 out of 226720
+    checks_failed......: 0.00%   0 out of 226720
+
+    ✓ browse-login 200
+    ✓ trips 200
+    ✓ trip 200
+    ✓ items 200
+    ✓ tax-estimate 200
+    ✓ exchange-rate 200
+
+    HTTP
+    http_req_duration..............: avg=15.83ms p(50)=15.33ms p(95)=22.34ms p(99)=28.3ms   max=299.32ms
+      { expected_response:true }...: avg=15.83ms p(50)=15.33ms p(95)=22.34ms p(99)=28.3ms   max=299.32ms
+      { name:exchange-rate }.......: avg=15.03ms p(50)=14.56ms p(95)=21.28ms p(99)=27.15ms  max=119.86ms
+      { name:items }...............: avg=15.61ms p(50)=15.21ms p(95)=22ms    p(99)=27.52ms  max=140.89ms
+      { name:login }...............: avg=0s      p(50)=0s      p(95)=0s      p(99)=0s       max=0s      
+      { name:tax-estimate }........: avg=17.68ms p(50)=17.21ms p(95)=24.29ms p(99)=30.46ms  max=161.21ms
+      { name:trip }................: avg=15.3ms  p(50)=14.95ms p(95)=21.72ms p(99)=27.44ms  max=151.24ms
+      { name:trips }...............: avg=15.38ms p(50)=15.02ms p(95)=21.78ms p(99)=27.6ms   max=128.24ms
+      { scenario:browse }..........: avg=15.83ms p(50)=15.33ms p(95)=22.34ms p(99)=28.3ms   max=299.32ms
+    http_req_failed................: 0.00%  0 out of 226720
+    http_reqs......................: 226720 1888.64508/s
+      { name:login }...............: 0      0/s
+      { scenario:browse }..........: 226720 1888.64508/s
+
+    EXECUTION
+    iteration_duration.............: avg=79.42ms p(50)=77.39ms p(95)=96.37ms p(99)=116.32ms max=407.63ms
+    iterations.....................: 45338  377.679034/s
+    vus............................: 30     min=30          max=30
+    vus_max........................: 30     min=30          max=30
+
+    NETWORK
+    data_received..................: 1.2 GB 9.8 MB/s
+    data_sent......................: 68 MB  567 kB/s
+
+
+

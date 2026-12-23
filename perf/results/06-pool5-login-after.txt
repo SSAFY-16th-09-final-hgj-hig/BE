@@ -1,0 +1,76 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{name:exchange-rate}
+    ✓ 'p(95)<5000' p(95)=67.05ms
+
+    http_req_duration{name:items}
+    ✓ 'p(95)<5000' p(95)=67.21ms
+
+    http_req_duration{name:login}
+    ✓ 'p(95)<5000' p(95)=185.95ms
+
+    http_req_duration{name:tax-estimate}
+    ✓ 'p(95)<5000' p(95)=71.82ms
+
+    http_req_duration{name:trip}
+    ✓ 'p(95)<5000' p(95)=66.59ms
+
+    http_req_duration{name:trips}
+    ✓ 'p(95)<5000' p(95)=66.89ms
+
+    http_req_duration{scenario:browse}
+    ✓ 'p(95)<5000' p(95)=67.99ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+    http_reqs{name:login}
+    ✓ 'count>=0' count=9403
+
+    http_reqs{scenario:browse}
+    ✓ 'count>=0' count=120580
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 129983  1082.371193/s
+    checks_succeeded...: 100.00% 129983 out of 129983
+    checks_failed......: 0.00%   0 out of 129983
+
+    ✓ browse-login 200
+    ✓ trips 200
+    ✓ trip 200
+    ✓ items 200
+    ✓ tax-estimate 200
+    ✓ exchange-rate 200
+    ✓ login 200
+
+    HTTP
+    http_req_duration..............: avg=36.88ms  p(50)=26.03ms  p(95)=113.07ms p(99)=159.68ms max=477.34ms
+      { expected_response:true }...: avg=36.88ms  p(50)=26.03ms  p(95)=113.07ms p(99)=159.68ms max=477.34ms
+      { name:exchange-rate }.......: avg=29.31ms  p(50)=24.33ms  p(95)=67.05ms  p(99)=96.09ms  max=241.04ms
+      { name:items }...............: avg=29.31ms  p(50)=24.37ms  p(95)=67.21ms  p(99)=95.61ms  max=272.43ms
+      { name:login }...............: avg=127.57ms p(50)=119.42ms p(95)=185.95ms p(99)=245.88ms max=429.05ms
+      { name:tax-estimate }........: avg=32.7ms   p(50)=27.69ms  p(95)=71.82ms  p(99)=100.11ms max=268.8ms 
+      { name:trip }................: avg=28.56ms  p(50)=23.7ms   p(95)=66.59ms  p(99)=94.05ms  max=268.47ms
+      { name:trips }...............: avg=28.76ms  p(50)=23.8ms   p(95)=66.89ms  p(99)=96.3ms   max=369.47ms
+      { scenario:browse }..........: avg=29.81ms  p(50)=24.8ms   p(95)=67.99ms  p(99)=97.29ms  max=477.34ms
+    http_req_failed................: 0.00%  0 out of 129983
+    http_reqs......................: 129983 1082.371193/s
+      { name:login }...............: 9403   78.29898/s
+      { scenario:browse }..........: 120580 1004.072213/s
+
+    EXECUTION
+    iteration_duration.............: avg=143.27ms p(50)=133.29ms p(95)=228.54ms p(99)=306.11ms max=591.68ms
+    iterations.....................: 33513  279.063461/s
+    vus............................: 40     min=40          max=40
+    vus_max........................: 40     min=40          max=40
+
+    NETWORK
+    data_received..................: 640 MB 5.3 MB/s
+    data_sent......................: 41 MB  337 kB/s
+
+
+

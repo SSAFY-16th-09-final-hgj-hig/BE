@@ -19,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.util.Optional;
 
@@ -45,6 +46,9 @@ class AuthServiceImplTest {
 
     @Mock
     private RefreshTokenService refreshTokenService;
+
+    @Mock  // 트랜잭션 없이 콜백만 실행된다 (TransactionTemplate 이 mock 매니저로 시작·커밋)
+    private PlatformTransactionManager transactionManager;
 
     @InjectMocks
     private AuthServiceImpl authService;
