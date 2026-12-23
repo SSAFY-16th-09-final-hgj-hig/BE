@@ -78,4 +78,9 @@ public class RefreshTokenService {
             .ifPresent(RefreshToken::revoke);  // 더티 체킹으로 UPDATE, 이미 폐기되었거나 없는 토큰이어도 오류 발생 안함
     }
 
+    @Transactional
+    public void revokeAll(Long memberId) {  // 비밀번호 변경, 탈퇴 (모든 기기의 토큰 폐기)
+        refreshTokenRepository.revokeAllByMemberId(memberId);
+    }
+
 }
