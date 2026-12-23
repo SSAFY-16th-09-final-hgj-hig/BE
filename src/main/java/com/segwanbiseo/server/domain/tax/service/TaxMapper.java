@@ -3,7 +3,6 @@ package com.segwanbiseo.server.domain.tax.service;
 import com.segwanbiseo.server.domain.exchange.dto.response.ExchangeRateResponse;
 import com.segwanbiseo.server.domain.item.entity.PurchaseItem;
 import com.segwanbiseo.server.domain.policy.entity.CoverageLevel;
-import com.segwanbiseo.server.domain.policy.entity.CustomsJurisdiction;
 import com.segwanbiseo.server.domain.policy.entity.PolicyVersion;
 import com.segwanbiseo.server.domain.policy.entity.source.PolicySource;
 import com.segwanbiseo.server.domain.recipient.entity.Recipient;
@@ -18,7 +17,6 @@ import com.segwanbiseo.server.domain.tax.calculator.dto.result.ScenarioSplit;
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.ScenarioTax;
 import com.segwanbiseo.server.domain.tax.dto.response.AllowanceResponse;
 import com.segwanbiseo.server.domain.tax.dto.response.CalculationBasisResponse;
-import com.segwanbiseo.server.domain.tax.dto.response.CalculationBasisResponse.JurisdictionResponse;
 import com.segwanbiseo.server.domain.tax.dto.response.NoticeResponse;
 import com.segwanbiseo.server.domain.tax.dto.response.PolicyResponse;
 import com.segwanbiseo.server.domain.tax.dto.response.TaxEstimateResponse;
@@ -176,17 +174,13 @@ class TaxMapper {
         boolean confirmed = result.available() && result.excluded().isEmpty()
             && notices.stream().noneMatch(TaxNotices::blocksConfirmation);
         return new CalculationBasisResponse(result.status(), confirmed, result.entry().conditions().entryCountry(),
-            result.entry().entryDate(), toJurisdiction(result.jurisdiction()), result.coverages(),
-            toPolicy(result.version()), result.quotes().stream().map(ExchangeRateResponse::from).toList(),
+            result.entry().entryDate(), result.jurisdiction(), result.coverages(),
+            result.policyInfo(), result.quotes().stream().map(ExchangeRateResponse::from).toList(),
             result.excluded(), notices, DISCLAIMER);
     }
 
-    private static JurisdictionResponse toJurisdiction(CustomsJurisdiction jurisdiction) {
-        return jurisdiction == null ? null : new JurisdictionResponse(jurisdiction.getCode(),
-            jurisdiction.getName(), jurisdiction.getLimitCurrency(), jurisdiction.getTaxCurrency());
-    }
 
-    private static PolicyResponse toPolicy(PolicyVersion version) {
+    static PolicyResponse toPolicy(PolicyVersion version) {
         if (version == null) {
             return null;
         }

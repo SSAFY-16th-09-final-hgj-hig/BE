@@ -4,8 +4,8 @@ import com.segwanbiseo.server.domain.exchange.service.RateQuote;
 import com.segwanbiseo.server.domain.item.entity.ItemCategory;
 import com.segwanbiseo.server.domain.item.entity.PurchaseItem;
 import com.segwanbiseo.server.domain.policy.entity.CoverageLevel;
-import com.segwanbiseo.server.domain.policy.entity.CustomsJurisdiction;
-import com.segwanbiseo.server.domain.policy.entity.PolicyVersion;
+import com.segwanbiseo.server.domain.tax.dto.response.CalculationBasisResponse.JurisdictionResponse;
+import com.segwanbiseo.server.domain.tax.dto.response.PolicyResponse;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.TaxableItem;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.CalculationResult;
@@ -28,9 +28,9 @@ import lombok.Builder;
 public record TripTaxResult(
     CalculationStatus status,
     TripEntry entry,
-    CustomsJurisdiction jurisdiction,
+    JurisdictionResponse jurisdiction,
     Map<ItemCategory, CoverageLevel> coverages,
-    PolicyVersion version,
+    PolicyResponse policyInfo,
     PolicySnapshot policy,
     Map<Long, PurchaseItem> purchases,
     List<TaxableItem> taxables,

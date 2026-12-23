@@ -14,6 +14,15 @@ import org.springframework.data.repository.query.Param;
 
 public interface PolicyVersionRepository extends JpaRepository<PolicyVersion, Long> {
 
+    // 관할의 버전 전체 (정책 캐시용). findEffective 와 같은 순서
+    @Query("""
+        select v from PolicyVersion v join fetch v.jurisdiction j
+        where j.code = :code and v.status = :status
+        order by v.effectiveFrom desc, v.versionNo desc
+        """)
+    List<PolicyVersion> findAllByJurisdictionCode(@Param("code") String jurisdictionCode,
+                                                  @Param("status") VerificationStatus status);
+
     /**
      * 관할의 기준일에 시행 중인 특정 상태의 버전. 시행 시작일이 늦은 버전(같으면 버전 번호가 큰 버전)이 앞에 온다.
      */

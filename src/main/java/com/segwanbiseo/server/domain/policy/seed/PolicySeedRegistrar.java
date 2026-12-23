@@ -6,6 +6,7 @@ import com.segwanbiseo.server.domain.policy.entity.JurisdictionCoverage;
 import com.segwanbiseo.server.domain.policy.entity.PolicyVersion;
 import com.segwanbiseo.server.domain.policy.entity.source.PolicySource;
 import com.segwanbiseo.server.domain.policy.entity.source.SourceType;
+import com.segwanbiseo.server.domain.policy.event.PolicyChangedEvent;
 import com.segwanbiseo.server.domain.policy.repository.CustomsJurisdictionRepository;
 import com.segwanbiseo.server.domain.policy.repository.JurisdictionCountryRepository;
 import com.segwanbiseo.server.domain.policy.repository.JurisdictionCoverageRepository;
@@ -13,6 +14,7 @@ import com.segwanbiseo.server.domain.policy.repository.PolicyVersionRepository;
 import com.segwanbiseo.server.domain.policy.service.PolicyVersionService;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +31,7 @@ public class PolicySeedRegistrar {
     private final JurisdictionCoverageRepository coverageRepository;
     private final PolicyVersionRepository versionRepository;
     private final PolicyVersionService versionService;
+    private final ApplicationEventPublisher events;
 
     /**
      * @return 새로 등록했으면 true, 이미 등록한 키면 false
@@ -55,6 +58,7 @@ public class PolicySeedRegistrar {
         versionService.addRules(version, seed.toSnapshot());
         version.submitForReview();
         version.approveSeed(seed.key(), seed.verifiedOn(), LocalDateTime.now(), seed.note());
+        events.publishEvent(new PolicyChangedEvent());  // 커밋된 뒤 세액 계산용 정책 캐시를 비운다
         return true;
     }
 
