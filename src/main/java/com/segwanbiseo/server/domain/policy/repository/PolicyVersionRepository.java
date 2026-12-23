@@ -5,6 +5,9 @@ import com.segwanbiseo.server.domain.policy.entity.PolicyVersion;
 import com.segwanbiseo.server.domain.policy.entity.VerificationStatus;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -26,6 +29,21 @@ public interface PolicyVersionRepository extends JpaRepository<PolicyVersion, Lo
     List<PolicyVersion> findEffective(@Param("code") String jurisdictionCode,
                                       @Param("status") VerificationStatus status,
                                       @Param("date") LocalDate date);
+
+    /**
+     * 관리자 목록. 조건이 null 이면 거르지 않는다.
+     */
+    @EntityGraph(attributePaths = "jurisdiction")
+    @Query("""
+        select v from PolicyVersion v
+        where (:code is null or v.jurisdiction.code = :code)
+          and (:status is null or v.status = :status)
+        """)
+    Page<PolicyVersion> search(@Param("code") String jurisdictionCode, @Param("status") VerificationStatus status,
+                               Pageable pageable);
+
+    List<PolicyVersion> findAllByJurisdictionAndStatusOrderByVersionNoAsc(CustomsJurisdiction jurisdiction,
+                                                                          VerificationStatus status);
 
     boolean existsBySeedKey(String seedKey);
 
