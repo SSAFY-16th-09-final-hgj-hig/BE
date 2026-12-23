@@ -21,6 +21,10 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class AuthServiceImpl implements AuthService {
 
+    private static final int MIN_NICKNAME_LENGTH = 2;
+    private static final int MAX_NICKNAME_LENGTH = 12;
+    private static final String DEFAULT_KAKAO_NICKNAME = "카카오회원";
+
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProvider jwtProvider;
@@ -98,6 +102,24 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Transactional  // 첫 로그인이면 회원 저장, Refresh Token 저장
+    public AuthTokens loginWithKakao(String providerUserId, String nickname) {
+        Member member = memberRepository.findByAuthProviderAndProviderUserId(AuthProvider.KAKAO, providerUserId)
+            .orElseGet(() -> memberRepository.saveAndFlush(Member.builder()  // 동시 첫 로그인을 유니크 제약 위반으로 방지
+                .nickname(toNickname(nickname))
+                .authProvider(AuthProvider.KAKAO)
+                .providerUserId(providerUserId)
+                .build()
+            ));
+
+        if (member.isWithdrawn()) {
+            throw new GeneralException(AuthErrorCode.WITHDRAWN_MEMBER);
+        }
+
+        return issueTokens(member);
+    }
+
+    @Override
     @Transactional(noRollbackFor = GeneralException.class)  // 재사용 탐지(탈취 공격)로 폐기한 내용 롤백 방지
     public AuthTokens reissue(String refreshToken) {
         Member member = refreshTokenService.consume(refreshToken);
@@ -120,6 +142,18 @@ public class AuthServiceImpl implements AuthService {
         String refreshToken = refreshTokenService.issue(member);
 
         return new AuthTokens(accessToken, refreshToken);
+    }
+
+    private static String toNickname(String nickname) {  // 카카오 닉네임을 우리 규칙(2~12자)에 맞춤
+        String trimmed = (nickname == null) ? "" : nickname.strip();
+
+        if (trimmed.length() > MAX_NICKNAME_LENGTH) {
+            int end = Character.isHighSurrogate(trimmed.charAt(MAX_NICKNAME_LENGTH - 1))  // 이모지가 반으로 잘리는 문제 방지
+                ? MAX_NICKNAME_LENGTH - 1 : MAX_NICKNAME_LENGTH;
+            trimmed = trimmed.substring(0, end).strip();
+        }
+
+        return (trimmed.length() < MIN_NICKNAME_LENGTH) ? DEFAULT_KAKAO_NICKNAME : trimmed;
     }
 
     private static String normalizeEmail(String email) {

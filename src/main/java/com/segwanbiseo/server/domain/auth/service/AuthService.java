@@ -10,6 +10,7 @@ public interface AuthService {
 
     AuthTokens signup(SignupRequest request);
     AuthTokens login(LoginRequest request);
+    AuthTokens loginWithKakao(String providerUserId, String nickname);
     AuthTokens reissue(String refreshToken);
     void logout(String refreshToken);
 }

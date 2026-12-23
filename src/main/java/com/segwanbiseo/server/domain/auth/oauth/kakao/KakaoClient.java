@@ -3,7 +3,6 @@ package com.segwanbiseo.server.domain.auth.oauth.kakao;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.segwanbiseo.server.domain.auth.exception.AuthErrorCode;
 import com.segwanbiseo.server.global.exception.GeneralException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;

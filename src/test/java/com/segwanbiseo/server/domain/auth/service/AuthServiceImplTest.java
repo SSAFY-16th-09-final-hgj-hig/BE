@@ -11,6 +11,8 @@ import com.segwanbiseo.server.global.exception.GeneralException;
 import com.segwanbiseo.server.global.security.jwt.JwtProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -22,6 +24,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.returnsFirstArg;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
@@ -163,6 +166,83 @@ class AuthServiceImplTest {
         assertThatThrownBy(() -> authService.login(new LoginRequest("me@test.com", "wrong!123")))
             .isInstanceOf(GeneralException.class)
             .hasFieldOrPropertyWithValue("errorCode", AuthErrorCode.INVALID_CREDENTIALS);  // 403이 아니라 401
+    }
+
+    @Test
+    void 카카오_첫_로그인이면_이메일_없이_가입하고_토큰을_발급한다() {
+        given(memberRepository.findByAuthProviderAndProviderUserId(AuthProvider.KAKAO, "1234")).willReturn(Optional.empty());
+        given(memberRepository.saveAndFlush(any())).willAnswer(returnsFirstArg());  // 저장한 Member를 그대로 반환
+        given(jwtProvider.createAccessToken(any(), eq(Role.ROLE_USER))).willReturn("access-token");
+        given(refreshTokenService.issue(any())).willReturn("refresh-token");
+
+        AuthTokens tokens = authService.loginWithKakao("1234", "테스트닉네임");
+
+        Member saved = captureSavedMember();
+        assertThat(saved.getAuthProvider()).isEqualTo(AuthProvider.KAKAO);
+        assertThat(saved.getProviderUserId()).isEqualTo("1234");
+        assertThat(saved.getNickname()).isEqualTo("테스트닉네임");
+        assertThat(saved.getEmail()).isNull();
+        assertThat(saved.getPasswordHash()).isNull();
+        assertThat(tokens.accessToken()).isEqualTo("access-token");
+        assertThat(tokens.refreshToken()).isEqualTo("refresh-token");
+    }
+
+    @Test
+    void 이미_가입한_카카오_회원이면_저장하지_않고_토큰을_발급한다() {
+        Member member = kakaoMember();
+        given(memberRepository.findByAuthProviderAndProviderUserId(AuthProvider.KAKAO, "1234")).willReturn(Optional.of(member));
+
+        authService.loginWithKakao("1234", "바뀐닉네임");
+
+        assertThat(member.getNickname()).isEqualTo("테스트닉네임");  // 우리 서비스에서 쓰던 닉네임 유지
+        verify(memberRepository, never()).saveAndFlush(any());
+        verify(refreshTokenService).issue(member);
+    }
+
+    @Test
+    void 탈퇴_유예_카카오_회원에게는_토큰을_발급하지_않는다() {
+        Member member = kakaoMember();
+        member.withdraw();
+        given(memberRepository.findByAuthProviderAndProviderUserId(AuthProvider.KAKAO, "1234")).willReturn(Optional.of(member));
+
+        assertThatThrownBy(() -> authService.loginWithKakao("1234", "테스트닉네임"))
+            .isInstanceOf(GeneralException.class)
+            .hasFieldOrPropertyWithValue("errorCode", AuthErrorCode.WITHDRAWN_MEMBER);
+
+        verify(refreshTokenService, never()).issue(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "열두글자를넘는아주긴카카오닉네임, 열두글자를넘는아주긴카카",  // 12자까지만
+        "12345678901😀, 12345678901",  // 이모지가 반으로 잘리면 통째로 제거
+        "'  테스트닉네임  ', 테스트닉네임",
+        "카, 카카오회원",  // 2자 미만이면 기본값
+        "'   ', 카카오회원",
+        ", 카카오회원"  // null
+    })
+    void 카카오_닉네임을_서비스_규칙에_맞춰_저장한다(String kakaoNickname, String expected) {
+        given(memberRepository.findByAuthProviderAndProviderUserId(AuthProvider.KAKAO, "1234")).willReturn(Optional.empty());
+        given(memberRepository.saveAndFlush(any())).willAnswer(returnsFirstArg());
+
+        authService.loginWithKakao("1234", kakaoNickname);
+
+        assertThat(captureSavedMember().getNickname()).isEqualTo(expected);
+    }
+
+    private Member captureSavedMember() {
+        ArgumentCaptor<Member> captor = ArgumentCaptor.forClass(Member.class);
+        verify(memberRepository).saveAndFlush(captor.capture());
+
+        return captor.getValue();
+    }
+
+    private Member kakaoMember() {
+        return Member.builder()
+            .nickname("테스트닉네임")
+            .authProvider(AuthProvider.KAKAO)
+            .providerUserId("1234")
+            .build();
     }
 
     private Member localMember(String passwordHash) {
