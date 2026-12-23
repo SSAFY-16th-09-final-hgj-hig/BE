@@ -58,7 +58,7 @@ public class TripTraveler extends BaseTimeEntity {
     @Column(length = 2)
     private String residenceCountry;
 
-    // 주류·담배 나이 판정 (입국일 기준 만 나이)
+    // 주류·담배 나이 판정 (입국일 기준 만 나이 또는 연 나이, 관할 정책이 정한다)
     private LocalDate birthDate;
 
     // 출국 시각·입국 시각. 입력한 시간대(오프셋)를 함께 저장한다

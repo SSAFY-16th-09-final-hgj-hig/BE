@@ -28,6 +28,7 @@ import lombok.NoArgsConstructor;
 public class Recipient extends BaseEntity {
 
     public static final String SELF_NAME = "본인";
+    public static final int NAME_MAX_LENGTH = 30;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -38,8 +39,8 @@ public class Recipient extends BaseEntity {
     @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 
-    // 1~10자, 회원 내에서 중복 불가 (삭제되지 않은 수취자 기준)
-    @Column(nullable = false, length = 10)
+    // 이름이나 관계 (예: 엄마, 회사 김대리님). 1~30자, 회원 내에서 중복 불가 (삭제되지 않은 수취자 기준)
+    @Column(nullable = false, length = NAME_MAX_LENGTH)
     private String name;
 
     // 본인 여부 (본인은 삭제 불가)
@@ -55,6 +56,13 @@ public class Recipient extends BaseEntity {
 
     public static Recipient self(Member member) {
         return Recipient.builder().member(member).name(SELF_NAME).isSelf(true).build();
+    }
+
+    /**
+     * 앞뒤 공백을 없애고 가운데 공백은 한 칸으로 줄인다 (띄어쓰기 실수로 같은 사람이 나뉘지 않게)
+     */
+    public static String normalizeName(String name) {
+        return name.strip().replaceAll("\\s+", " ");
     }
 
     public void rename(String name) {

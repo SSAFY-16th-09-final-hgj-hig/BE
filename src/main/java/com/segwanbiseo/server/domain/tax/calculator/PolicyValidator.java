@@ -3,6 +3,8 @@ package com.segwanbiseo.server.domain.tax.calculator;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.CalculationRequest;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.TaxableItem;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.TransportMode;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AdjustmentStage;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AdjustmentType;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceLimit;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceRule;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceUnit;
@@ -13,6 +15,7 @@ import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxAdjustment;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxStep;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxTier;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxationMode;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TierScope;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -47,6 +50,7 @@ class PolicyValidator {
         require(errors, policy.rounding() != null && policy.rounding().mode() != null, "절사 규칙이 없습니다.");
         require(errors, policy.deductionOrder() != null, "공제 배분 순서가 없습니다.");
         policy.allowanceRules().forEach(rule -> validateRule(rule, policy, errors));
+        validateExclusiveGroups(policy.allowanceRules(), errors);
         Map<String, Integer> componentOrders = validateSteps(policy.taxSteps(), errors);
         policy.adjustments().forEach(adjustment -> validateAdjustment(adjustment, componentOrders, errors));
         validateItems(request, errors);
@@ -83,6 +87,24 @@ class PolicyValidator {
             if (condition.type() != null) {
                 validateCondition(condition, policy, name, errors);
             }
+        }
+    }
+
+    /**
+     * 하나만 쓸 수 있는 규칙은 한 번에 비교하므로 적용 순서가 같아야 하고, 계산을 끝내는 과세 방식은 섞을 수 없다.
+     */
+    private static void validateExclusiveGroups(List<AllowanceRule> rules, List<String> errors) {
+        Map<String, Integer> orders = new HashMap<>();
+        for (AllowanceRule rule : rules) {
+            String group = rule.exclusiveGroup();
+            if (group == null) {
+                continue;
+            }
+            Integer order = orders.putIfAbsent(group, rule.order());
+            require(errors, order == null || order == rule.order(),
+                "규칙 " + rule.code() + ": 묶음 " + group + " 의 규칙은 적용 순서가 같아야 합니다.");
+            require(errors, rule.mode() != TaxationMode.ALL_FULL,
+                "규칙 " + rule.code() + ": 하나만 쓰는 규칙에는 ALL_FULL 을 쓸 수 없습니다.");
         }
     }
 
@@ -130,10 +152,16 @@ class PolicyValidator {
             require(errors, capabilities.stepTypes().contains(step.type()), name + ": 지원하지 않는 계산 방식 " + step.type());
             switch (step.type()) {
                 case RATE -> require(errors, step.rate() != null, name + ": 세율이 없습니다.");
-                case TIERED -> validateTiers(step.tiers(), name, errors);
+                case TIERED -> {
+                    validateTiers(step.tiers(), name, errors);
+                    require(errors, step.tierScope() != TierScope.UNIT || step.baseRefs().equals(List.of(TaxStep.BASE)),
+                        name + ": 물품별 구간 세율의 기준은 과세 대상 금액(BASE)이어야 합니다.");
+                }
                 case PER_UNIT -> require(errors, step.amountPerUnit() != null && step.unitBasis() != null
                     && step.perQuantity() != null && step.perQuantity().signum() > 0, name + ": 단위당 정액 설정이 없습니다.");
             }
+            require(errors, step.maxUnitValue() == null || step.maxUnitValue().signum() > 0,
+                name + ": 물품 1개 가격 상한은 0보다 커야 합니다.");
             for (String ref : step.baseRefs()) {
                 Integer refOrder = componentOrders.get(ref);
                 require(errors, TaxStep.BASE.equals(ref) || (refOrder != null && refOrder < step.order()),
@@ -169,6 +197,11 @@ class PolicyValidator {
                 case REDUCTION, SURCHARGE -> require(errors, adjustment.rate() != null, name + ": 비율이 없습니다.");
                 case WAIVE_BELOW -> require(errors, adjustment.threshold() != null, name + ": 기준 금액이 없습니다.");
             }
+        }
+        if (adjustment.stage() == AdjustmentStage.BEFORE_NEXT_TAXES) {
+            require(errors, adjustment.type() == AdjustmentType.REDUCTION
+                && !adjustment.baseRefs().contains(TaxAdjustment.TOTAL),
+                name + ": 다음 세금 계산 전에는 특정 세금 항목의 감면만 적용할 수 있습니다.");
         }
         for (String ref : adjustment.baseRefs()) {
             require(errors, TaxAdjustment.TOTAL.equals(ref) || components.containsKey(ref),

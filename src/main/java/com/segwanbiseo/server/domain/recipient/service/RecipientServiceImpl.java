@@ -43,7 +43,7 @@ public class RecipientServiceImpl implements RecipientService {
     @Override
     @Transactional
     public RecipientIdResponse createRecipient(Long memberId, RecipientCreateRequest request) {
-        String name = request.name().strip();
+        String name = Recipient.normalizeName(request.name());
         // "본인"은 본인 수취자 전용 이름
         if (Recipient.SELF_NAME.equals(name)) {
             throw new GeneralException(RecipientErrorCode.RESERVED_RECIPIENT_NAME);

@@ -19,6 +19,7 @@ import java.math.BigDecimal;
  * @param massGramPerUnit 단위당 중량 (g)
  * @param piecesPerUnit   단위당 개수 (예: 담배 1보루 = 200개비). null 이면 1
  * @param alcoholPercent  알코올 도수 (%)
+ * @param arrivalDomestic 입국장 면세점·인도장에서 받은 내국물품인지 (한국은 기본 한도에서 먼저 공제)
  */
 public record TaxableItem(
     Long itemId,
@@ -33,6 +34,15 @@ public record TaxableItem(
     BigDecimal volumeMlPerUnit,
     BigDecimal massGramPerUnit,
     BigDecimal piecesPerUnit,
-    BigDecimal alcoholPercent
+    BigDecimal alcoholPercent,
+    boolean arrivalDomestic
 ) {
+
+    public TaxableItem(Long itemId, Long recipientId, ItemCategory category, String subcategory, String groupKey,
+                       String taxClass, int quantity, BigDecimal limitValue, BigDecimal taxValue,
+                       BigDecimal volumeMlPerUnit, BigDecimal massGramPerUnit, BigDecimal piecesPerUnit,
+                       BigDecimal alcoholPercent) {
+        this(itemId, recipientId, category, subcategory, groupKey, taxClass, quantity, limitValue, taxValue,
+            volumeMlPerUnit, massGramPerUnit, piecesPerUnit, alcoholPercent, false);
+    }
 }

@@ -4,6 +4,7 @@ import com.segwanbiseo.server.domain.policy.entity.PolicyVersion;
 import com.segwanbiseo.server.domain.policy.entity.converter.StringListConverter;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.MeasureBasis;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxStepType;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TierScope;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -27,6 +28,7 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 
 /**
  * 세금 계산 단계 (엔진 TaxStep 과 1:1). component 는 결과에 남는 세금 항목 이름이다 (CUSTOMS, LIQUOR_TAX ...).
@@ -72,6 +74,12 @@ public class PolicyTaxStep {
     @Column(precision = 9, scale = 6)
     private BigDecimal rate;
 
+    // TIERED 기준 금액을 모으는 범위 (여행자 전체 누적 / 물품 1개)
+    @Enumerated(EnumType.STRING)
+    @ColumnDefault("'TRAVELER'")
+    @Column(nullable = false, columnDefinition = "varchar(20)")
+    private TierScope tierScope;
+
     // PER_UNIT 단위당 금액 (세금 통화)
     @Column(precision = 19, scale = 6)
     private BigDecimal amountPerUnit;
@@ -84,6 +92,10 @@ public class PolicyTaxStep {
     @Column(precision = 19, scale = 6)
     private BigDecimal perQuantity;
 
+    // 이 세율을 쓸 수 있는 물품 1개 가격의 상한 (세금 통화). NULL 이면 상한 없음
+    @Column(precision = 19, scale = 6)
+    private BigDecimal maxUnitValue;
+
     @OneToMany(mappedBy = "step", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sortOrder ASC")
     private List<PolicyTaxTier> tiers = new ArrayList<>();
@@ -91,7 +103,8 @@ public class PolicyTaxStep {
     @Builder
     private PolicyTaxStep(PolicyVersion policyVersion, String component, int stepOrder, PolicyItemSelector selector,
                           TaxStepType type, List<String> baseRefs, BigDecimal rate, BigDecimal amountPerUnit,
-                          MeasureBasis unitBasis, BigDecimal perQuantity) {
+                          MeasureBasis unitBasis, BigDecimal perQuantity, TierScope tierScope,
+                          BigDecimal maxUnitValue) {
         this.policyVersion = policyVersion;
         this.component = component;
         this.stepOrder = stepOrder;
@@ -102,6 +115,8 @@ public class PolicyTaxStep {
         this.amountPerUnit = amountPerUnit;
         this.unitBasis = unitBasis;
         this.perQuantity = perQuantity;
+        this.maxUnitValue = maxUnitValue;
+        this.tierScope = tierScope == null ? TierScope.TRAVELER : tierScope;
     }
 
     public List<String> getBaseRefs() {

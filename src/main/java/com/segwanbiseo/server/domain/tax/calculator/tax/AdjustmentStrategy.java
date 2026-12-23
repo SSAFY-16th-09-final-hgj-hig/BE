@@ -12,7 +12,7 @@ public interface AdjustmentStrategy {
     AdjustmentType type();
 
     /**
-     * @param base 참조 세금 항목(baseRefs)의 조정 전 합계
+     * @param base 참조 세금 항목(baseRefs)의 합계. TOTAL 은 전체 세액
      * @return 조정 금액 (감면은 음수, 가산은 양수)
      */
     BigDecimal amount(TaxAdjustment adjustment, BigDecimal base);

@@ -7,7 +7,6 @@ import com.segwanbiseo.server.domain.policy.mapper.PolicySnapshotMapper;
 import com.segwanbiseo.server.domain.policy.repository.PolicyVersionRepository;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeductionOrder;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RoundingRule;
 import com.segwanbiseo.server.global.exception.GeneralException;
 import java.time.LocalDate;
 import java.util.Objects;
@@ -57,11 +56,10 @@ public class PolicyVersionService {
 
     private void checkMatches(PolicyVersion version, PolicySnapshot snapshot) {
         CustomsJurisdiction jurisdiction = version.getJurisdiction();
-        RoundingRule rounding = new RoundingRule(jurisdiction.getRoundingScale(), jurisdiction.getRoundingMode());
         boolean matches = Objects.equals(jurisdiction.getCode(), snapshot.jurisdictionCode())
             && Objects.equals(jurisdiction.getLimitCurrency(), snapshot.limitCurrency())
             && Objects.equals(jurisdiction.getTaxCurrency(), snapshot.taxCurrency())
-            && Objects.equals(rounding, snapshot.rounding())
+            && Objects.equals(jurisdiction.roundingRule(), snapshot.rounding())
             && version.getDeductionOrder() == snapshot.deductionOrder()
             && Set.copyOf(policyReader.memberCountries(jurisdiction)).equals(snapshot.memberCountries());
         if (!matches) {

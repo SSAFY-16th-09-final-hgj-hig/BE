@@ -7,9 +7,9 @@
 |---|---|---|
 | 누구인가 | 세관을 통과하는 사람 | 품목을 선물받거나 쓰는 사람 |
 | 개수 | 여행 1건당 1명 | 회원당 여러 명, 품목마다 1명 |
-| 기본값 | 회원 본인 (`travelerName` 이 비어 있음) | 회원 본인 (`recipientId` 생략) |
+| 기본값 | 회원 본인 (`travelerName` 이 비어 있음) | 회원 본인 (`recipientId`·`recipientName` 생략) |
 | 쓰이는 곳 | 면세 한도·조건 판정 (나이, 거주국, 입국 국가, 체류 시간, 이동 수단) | 수취자별 세액 분배·표시 |
-| API | `GET/PUT /api/v1/trips/{tripId}/traveler` | `/api/v1/recipients`, 품목의 `recipientId` |
+| API | `GET/PUT /api/v1/trips/{tripId}/traveler` | `/api/v1/recipients`, 품목의 `recipientId`(목록에서 선택) 또는 `recipientName`(직접 입력, 없으면 자동 추가) |
 
 ## 예시
 
@@ -28,6 +28,7 @@
 | 엔진 입력 | 만드는 방법 | 모르면 |
 |---|---|---|
 | `ageYears` | 생년월일 → 입국일 기준 만 나이 | null (나이 조건 판정 불가) |
+| `yearAge` | 입국 연도 − 출생 연도 (연 나이. 한국 주류·담배는 19세가 되는 해 1월 1일부터) | null (연 나이 조건 판정 불가) |
 | `residenceCountry` | 입력한 거주국, 없으면 회원 거주국 | null |
 | `entryCountry` | 입력한 입국 국가. 저장 전에는 회원 거주국 | null |
 | `departureCountry` | 입력한 출발 국가. 저장 전에는 방문국이 하나일 때 그 나라 | null |

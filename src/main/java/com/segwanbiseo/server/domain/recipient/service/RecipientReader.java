@@ -33,4 +33,16 @@ public class RecipientReader {
         return recipientRepository.findByMemberIdAndIsSelfTrueAndDeletedAtIsNull(member.getId())
             .orElseGet(() -> recipientRepository.save(Recipient.self(member)));
     }
+
+    /**
+     * 직접 입력한 이름으로 수취자를 찾고, 없으면 새로 만든다. "본인"은 본인 수취자다.
+     */
+    public Recipient getOrCreateByName(Member member, String inputName) {
+        String name = Recipient.normalizeName(inputName);
+        if (Recipient.SELF_NAME.equals(name)) {
+            return getOrCreateSelf(member);
+        }
+        return recipientRepository.findFirstByMemberIdAndNameAndDeletedAtIsNullOrderByIdAsc(member.getId(), name)
+            .orElseGet(() -> recipientRepository.save(Recipient.builder().member(member).name(name).build()));
+    }
 }

@@ -31,7 +31,7 @@ public record TripTravelerRequest(
     @Pattern(regexp = "^[A-Z]{2}$", message = "국가 코드는 대문자 2자리여야 합니다.")
     String residenceCountry,
 
-    @Schema(description = "생년월일 (주류·담배 나이 판정, 입국일 기준 만 나이)", example = "1998-03-15")
+    @Schema(description = "생년월일 (주류·담배 나이 판정, 입국일 기준)", example = "1998-03-15")
     @Past(message = "생년월일은 오늘 이전이어야 합니다.")
     LocalDate birthDate,
 

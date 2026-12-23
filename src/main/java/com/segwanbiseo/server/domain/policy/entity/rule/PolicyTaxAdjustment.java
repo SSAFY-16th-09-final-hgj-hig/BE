@@ -3,6 +3,7 @@ package com.segwanbiseo.server.domain.policy.entity.rule;
 import com.segwanbiseo.server.domain.policy.entity.PolicyVersion;
 import com.segwanbiseo.server.domain.policy.entity.converter.DeclarationScenarioSetConverter;
 import com.segwanbiseo.server.domain.policy.entity.converter.StringListConverter;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AdjustmentStage;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AdjustmentType;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeclarationScenario;
 import jakarta.persistence.Column;
@@ -24,6 +25,7 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 
 /**
  * 신고 상황별 세금 조정 (자진신고 감면, 미신고 가산세, 최저한 면제 등. 엔진 TaxAdjustment 와 1:1)
@@ -76,10 +78,17 @@ public class PolicyTaxAdjustment {
     @Column(precision = 19, scale = 6)
     private BigDecimal threshold;
 
+    // 적용 시점 (모든 세금 계산 후 / 다음 세금 계산 전)
+    @Enumerated(EnumType.STRING)
+    @ColumnDefault("'AFTER_TAXES'")
+    @Column(nullable = false, columnDefinition = "varchar(20)")
+    private AdjustmentStage adjustmentStage;
+
     @Builder
     private PolicyTaxAdjustment(PolicyVersion policyVersion, String code, int adjustmentOrder,
                                 Set<DeclarationScenario> scenarios, AdjustmentType type, List<String> baseRefs,
-                                BigDecimal rate, BigDecimal cap, BigDecimal threshold) {
+                                BigDecimal rate, BigDecimal cap, BigDecimal threshold,
+                                AdjustmentStage adjustmentStage) {
         this.policyVersion = policyVersion;
         this.code = code;
         this.adjustmentOrder = adjustmentOrder;
@@ -89,6 +98,7 @@ public class PolicyTaxAdjustment {
         this.rate = rate;
         this.cap = cap;
         this.threshold = threshold;
+        this.adjustmentStage = adjustmentStage == null ? AdjustmentStage.AFTER_TAXES : adjustmentStage;
     }
 
     public Set<DeclarationScenario> getScenarios() {

@@ -83,6 +83,10 @@ public class PolicyAllowanceRule {
     @Column(nullable = false, columnDefinition = "varchar(20)")
     private Disposition onIneligible;
 
+    // 같은 값을 가진 규칙 중 하나만 면세에 쓴다 (없으면 NULL)
+    @Column(length = 50)
+    private String exclusiveGroup;
+
     @OneToMany(mappedBy = "rule", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sortOrder ASC")
     private List<PolicyAllowanceLimit> limits = new ArrayList<>();
@@ -94,7 +98,8 @@ public class PolicyAllowanceRule {
     @Builder
     private PolicyAllowanceRule(PolicyVersion policyVersion, String code, int ruleOrder,
                                 PolicyItemSelector selector, AggregationScope scope, Comparison comparison,
-                                TaxationMode mode, Disposition onExcess, Disposition onIneligible) {
+                                TaxationMode mode, Disposition onExcess, Disposition onIneligible,
+                                String exclusiveGroup) {
         this.policyVersion = policyVersion;
         this.code = code;
         this.ruleOrder = ruleOrder;
@@ -104,6 +109,7 @@ public class PolicyAllowanceRule {
         this.mode = mode;
         this.onExcess = onExcess;
         this.onIneligible = onIneligible;
+        this.exclusiveGroup = exclusiveGroup;
     }
 
     public PolicyAllowanceLimit addLimit(PolicyAllowanceLimit.PolicyAllowanceLimitBuilder builder) {

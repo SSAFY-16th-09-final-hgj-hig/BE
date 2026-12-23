@@ -173,7 +173,7 @@ public final class Fixtures {
     }
 
     static TravelerConditions age(Integer years) {
-        return new TravelerConditions(years, "KR", "KR", "JP", valueOf(72), valueOf(96), null, null);
+        return new TravelerConditions(years, years, "KR", "KR", "JP", valueOf(72), valueOf(96), null, null);
     }
 
     static TravelerConditions adult() {

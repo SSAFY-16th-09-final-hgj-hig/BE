@@ -5,6 +5,7 @@ import com.segwanbiseo.server.domain.item.entity.ItemCategory;
 import com.segwanbiseo.server.domain.item.entity.ItemSubcategory;
 import com.segwanbiseo.server.domain.item.entity.PurchaseChannel;
 import com.segwanbiseo.server.domain.item.entity.TaxClass;
+import com.segwanbiseo.server.domain.recipient.entity.Recipient;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -23,8 +24,13 @@ import java.time.LocalDate;
  */
 public record ItemRequest(
 
-    @Schema(description = "수취자 id (생략하면 본인)", example = "2")
+    @Schema(description = "수취자 id. 목록에서 고를 때 쓴다. recipientName 과 함께 보낼 수 없고, 둘 다 생략하면 본인", example = "2")
     Long recipientId,
+
+    @Schema(description = "직접 입력한 수취자 이름이나 관계. 같은 이름의 수취자가 있으면 연결하고, 없으면 새로 추가한다",
+        example = "회사 김대리님")
+    @Size(max = Recipient.NAME_MAX_LENGTH, message = "수취자 이름은 30자 이하여야 합니다.")
+    String recipientName,
 
     @Schema(description = "품목명", example = "조니워커 블루")
     @NotBlank(message = "품목명은 필수입니다.")
@@ -56,8 +62,8 @@ public record ItemRequest(
     @Digits(integer = 8, fraction = 2, message = "용량은 정수 8자리, 소수점 2자리 이하여야 합니다.")
     BigDecimal volumeMl,
 
-    @Schema(description = "세부 분류 (주류: SPIRIT/WINE/BEER/OTHER_LIQUOR, 담배: CIGARETTE/CIGAR/HEATED/LIQUID/OTHER_TOBACCO)",
-        example = "SPIRIT")
+    @Schema(description = "세부 분류. 종류를 모르면 상위 분류(SPIRIT, OTHER_LIQUOR, OTHER_TOBACCO)를 넣는다",
+        example = "WHISKY")
     ItemSubcategory subcategory,
 
     @Schema(description = "알코올 도수(%). 주류만", example = "40")
@@ -88,6 +94,10 @@ public record ItemRequest(
     @NotNull(message = "구매처는 필수입니다.")
     PurchaseChannel purchaseChannel,
 
+    @Schema(description = "내국물품(국산품) 여부 (생략하면 false). 입국장 면세점·인도장에서 받은 내국물품은 한도에서 먼저 공제한다",
+        example = "false")
+    Boolean domesticProduct,
+
     @Schema(description = "구매일", example = "2026-12-25")
     LocalDate purchaseDate,
 
@@ -96,11 +106,19 @@ public record ItemRequest(
     String memo
 ) {
 
+    /**
+     * 공백뿐인 이름은 입력하지 않은 것으로 본다
+     */
+    public boolean hasRecipientName() {
+        return recipientName != null && !recipientName.isBlank();
+    }
+
     public int quantityOrDefault() {
         return quantity == null ? 1 : quantity;
     }
 
     public ItemAttributes attributes() {
-        return new ItemAttributes(subcategory, alcoholPercent, massGram, piecesPerUnit, groupKey, taxClass);
+        return new ItemAttributes(subcategory, alcoholPercent, massGram, piecesPerUnit, groupKey, taxClass,
+            Boolean.TRUE.equals(domesticProduct));
     }
 }

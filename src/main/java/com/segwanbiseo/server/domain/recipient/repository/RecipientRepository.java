@@ -13,6 +13,8 @@ public interface RecipientRepository extends JpaRepository<Recipient, Long> {
     // 본인 수취자가 먼저, 이후 등록순
     List<Recipient> findAllByMemberIdAndDeletedAtIsNullOrderByIsSelfDescIdAsc(Long memberId);
 
+    Optional<Recipient> findFirstByMemberIdAndNameAndDeletedAtIsNullOrderByIdAsc(Long memberId, String name);
+
     boolean existsByMemberIdAndNameAndDeletedAtIsNull(Long memberId, String name);
 
     boolean existsByMemberIdAndIsSelfTrueAndDeletedAtIsNull(Long memberId);

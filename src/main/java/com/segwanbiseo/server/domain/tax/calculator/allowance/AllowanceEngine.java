@@ -22,6 +22,7 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -38,6 +39,8 @@ import java.util.Set;
  * 3. 측정할 수 없는 물품(예: 용량 미입력)은 면세하지 않고 onExcess 로 넘기며, 판정 불가로 표시한다.
  * 4. 집계 범위별로 사용량을 합해 모든 한도 이내면 전부 면세, 아니면 과세 방식 전략에 맡긴다.
  * 5. 면세되지 않은 몫은 onExcess 에 따라 과세하거나 다음 규칙으로 넘긴다.
+ * 하나만 쓸 수 있는 규칙 묶음(exclusiveGroup)은 시험 적용해 가장 유리한 규칙만 면세에 쓰고,
+ * 나머지 규칙의 물품은 2와 같은 방식으로 onExcess 에 따라 넘긴다 (NOT_SELECTED).
  * 전략이 계산 종료를 알리면(ALL_FULL) 남은 규칙은 적용하지 않고 ALL_FULL_TRIGGERED 경고를 남긴다.
  * 모든 규칙을 적용한 뒤에도 남은 몫은 과세한다 (해당하는 면세 규칙이 없는 물품).
  */
@@ -64,7 +67,16 @@ public class AllowanceEngine {
             .sorted(Comparator.comparingInt(AllowanceRule::order).thenComparing(AllowanceRule::code))
             .toList();
         List<RuleEvaluation> evaluations = new ArrayList<>();
+        Set<String> handledGroups = new HashSet<>();
         for (AllowanceRule rule : rules) {
+            if (rule.exclusiveGroup() != null) {
+                if (handledGroups.add(rule.exclusiveGroup())) {
+                    List<AllowanceRule> group = rules.stream()
+                        .filter(other -> rule.exclusiveGroup().equals(other.exclusiveGroup())).toList();
+                    evaluations.addAll(evaluateExclusive(group, policy, traveler, units, deductionOrder));
+                }
+                continue;
+            }
             RuleOutcome outcome = evaluateRule(rule, policy, traveler, units, deductionOrder);
             evaluations.add(outcome.evaluation());
             if (outcome.terminated()) {
@@ -73,6 +85,43 @@ public class AllowanceEngine {
             }
         }
         units.stream().filter(AllocationUnit::inPool).forEach(AllocationUnit::taxRemaining);
+        return evaluations;
+    }
+
+    /**
+     * 묶음의 규칙을 하나씩 시험 적용해 면세로 줄어드는 세금이 가장 큰 규칙만 실제로 적용한다.
+     */
+    private List<RuleEvaluation> evaluateExclusive(List<AllowanceRule> group, PolicySnapshot policy,
+                                                   TravelerConditions traveler, List<AllocationUnit> units,
+                                                   Comparator<AllocationUnit> deductionOrder) {
+        List<ExclusiveTrial> trials = new ArrayList<>();
+        for (AllowanceRule rule : group) {
+            trials.add(ExclusiveTrial.run(rule, units,
+                () -> evaluateRule(rule, policy, traveler, units, deductionOrder).evaluation()));
+        }
+        ExclusiveTrial selected = trials.stream().filter(ExclusiveTrial::applicable)
+            .max(ExclusiveTrial.BY_BENEFIT).orElse(null);
+
+        // 고른 규칙을 먼저 적용해, 다른 규칙과 품목이 겹쳐도 면세할 물품이 먼저 과세로 넘어가지 않게 한다
+        RuleEvaluation selectedEvaluation = selected == null ? null
+            : evaluateRule(selected.rule(), policy, traveler, units, deductionOrder).evaluation();
+        List<RuleEvaluation> evaluations = new ArrayList<>();
+        for (ExclusiveTrial trial : trials) {
+            AllowanceRule rule = trial.rule();
+            if (trial == selected) {
+                evaluations.add(selectedEvaluation);
+                continue;
+            }
+            if (!trial.applicable()) {
+                evaluations.add(evaluateRule(rule, policy, traveler, units, deductionOrder).evaluation());
+                continue;
+            }
+            units.stream().filter(AllocationUnit::inPool)
+                .filter(unit -> SelectorMatcher.match(rule.selector(), unit.item()) == MatchResult.MATCH)
+                .forEach(unit -> dispose(unit, rule.onExcess()));
+            evaluations.add(evaluation(rule, RuleStatus.NOT_SELECTED,
+                trial.evaluation().missingInputs(), trial.evaluation().buckets(), false));
+        }
         return evaluations;
     }
 
