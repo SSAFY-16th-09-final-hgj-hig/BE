@@ -35,7 +35,7 @@ public record TaxEstimateResponse(
         @Schema(description = "세금 항목별 금액 (먼저 적용하는 감면 반영)") Map<String, BigDecimal> components,
         @Schema(description = "예상 세액 (소액 미징수 전)", example = "28090") BigDecimal estimatedTotal,
         @Schema(description = "실제 납부할 세액", example = "28090") BigDecimal total,
-        @Schema(description = "소액이라 걷지 않는지", example = "false") boolean waived
+        @Schema(description = "소액이라 세금 일부나 전부를 걷지 않는지", example = "false") boolean waived
     ) {
     }
 
