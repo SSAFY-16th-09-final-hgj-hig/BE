@@ -14,10 +14,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+
+import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -52,6 +55,9 @@ public class WithdrawalApiTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private Member local;
     private Member kakao;
@@ -133,6 +139,28 @@ public class WithdrawalApiTest {
             .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void 철회하면_바로_로그인되고_다시_이용할_수_있다() throws Exception {
+        withdrawnDaysAgo(local, 29);
+
+        Cookie accessToken = cancel(PASSWORD)
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getCookie("access_token");
+
+        mockMvc.perform(get("/api/v1/users/me").cookie(accessToken)).andExpect(status().isOk());
+        login().andExpect(status().isOk());
+    }
+
+    @Test
+    void 철회할_수_없는_경우_이유에_맞는_오류를_반환한다() throws Exception {
+        cancel(PASSWORD).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("AUTH_409_1"));
+
+        withdrawnDaysAgo(local, 31);
+        cancel("Wrong123!").andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH_401"));
+        cancel(PASSWORD).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH_403_1"));
+        assertThat(isWithdrawn(local)).isTrue();
+    }
+
     private ResultActions withdraw(Member member, String body) throws Exception {
         return mockMvc.perform(post("/api/v1/users/me/withdrawal")
             .cookie(accessToken(member))
@@ -141,13 +169,26 @@ public class WithdrawalApiTest {
     }
 
     private ResultActions login() throws Exception {
-        return mockMvc.perform(post("/api/v1/auth/login")
+        return postCredentials("/api/v1/auth/login", PASSWORD);
+    }
+
+    private ResultActions cancel(String password) throws Exception {
+        return postCredentials("/api/v1/auth/withdrawal/cancel", password);
+    }
+
+    private ResultActions postCredentials(String url, String password) throws Exception {
+        return mockMvc.perform(post(url)
             .contentType(MediaType.APPLICATION_JSON)
-            .content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(EMAIL, PASSWORD)));
+            .content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(EMAIL, password)));
     }
 
     private Cookie accessToken(Member member) {  // 실제 JWT로 필터까지 확인
         return new Cookie("access_token", jwtProvider.createAccessToken(member.getId(), member.getRole()));
+    }
+
+    private void withdrawnDaysAgo(Member member, int days) {
+        jdbcTemplate.update("update member set status = 'WITHDRAWN', withdrawn_at = ? where member_id = ?",
+            LocalDateTime.now().minusDays(days), member.getId());
     }
 
     private boolean isWithdrawn(Member member) {
