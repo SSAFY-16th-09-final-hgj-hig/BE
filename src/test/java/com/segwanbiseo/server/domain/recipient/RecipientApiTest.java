@@ -133,7 +133,7 @@ class RecipientApiTest {
     }
 
     @Test
-    void 이름이_비었거나_10자를_넘으면_검증_에러를_반환한다() throws Exception {
+    void 이름이_비었거나_30자를_넘으면_검증_에러를_반환한다() throws Exception {
         mockMvc.perform(post("/api/v1/recipients")
                 .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -144,7 +144,7 @@ class RecipientApiTest {
         mockMvc.perform(post("/api/v1/recipients")
                 .with(loginAs(me))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(body("가".repeat(11))))
+                .content(body("가".repeat(31))))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.result[0].field").value("name"));
     }
