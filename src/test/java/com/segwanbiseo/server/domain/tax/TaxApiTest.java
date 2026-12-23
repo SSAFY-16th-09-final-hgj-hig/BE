@@ -375,7 +375,8 @@ class TaxApiTest {
             .andExpect(jsonPath("$.result.recipients[0].name").value("본인"))
             .andExpect(jsonPath("$.result.recipients[0].self").value(true))
             .andExpect(jsonPath("$.result.scenarios[0].shares[1].taxShare").value(33710));
-        assertThat(recipientRepository.findByMemberIdAndIsSelfTrueAndDeletedAtIsNull(me.getId())).isEmpty();
+        assertThat(recipientRepository.findFirstByMemberIdAndIsSelfTrueAndDeletedAtIsNullOrderByIdAsc(me.getId()))
+            .isEmpty();
     }
 
     // ---- 권한 ----

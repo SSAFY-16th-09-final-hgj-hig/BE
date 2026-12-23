@@ -22,7 +22,8 @@ import lombok.NoArgsConstructor;
 @Entity
 @Table(
     name = "raw_source_snapshot",
-    indexes = @Index(name = "idx_raw_snapshot_url_hash", columnList = "url, content_hash")
+    // url 까지 넣으면 MySQL 인덱스 길이 제한(3072바이트)을 넘는다. 해시만으로도 거의 한 건으로 좁혀진다
+    indexes = @Index(name = "idx_raw_snapshot_content_hash", columnList = "content_hash")
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class RawSourceSnapshot {

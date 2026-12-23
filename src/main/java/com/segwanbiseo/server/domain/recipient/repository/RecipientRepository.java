@@ -17,7 +17,5 @@ public interface RecipientRepository extends JpaRepository<Recipient, Long> {
 
     boolean existsByMemberIdAndNameAndDeletedAtIsNull(Long memberId, String name);
 
-    boolean existsByMemberIdAndIsSelfTrueAndDeletedAtIsNull(Long memberId);
-
-    Optional<Recipient> findByMemberIdAndIsSelfTrueAndDeletedAtIsNull(Long memberId);
+    Optional<Recipient> findFirstByMemberIdAndIsSelfTrueAndDeletedAtIsNullOrderByIdAsc(Long memberId);
 }
