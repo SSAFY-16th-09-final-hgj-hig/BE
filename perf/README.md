@@ -218,7 +218,7 @@ BCrypt 는 일부러 느리게 만든 계산이라, 계산하는 동안 커넥�
 - 정리 중 로그아웃 대기는 2,495 → 0.5ms 다.
 - 매일 돌면 하루 치만 지우므로 실제 실행은 이보다 훨씬 짧다.
 
-**운영 반영:** 운영은 `ddl-auto: validate` 라 인덱스를 자동으로 만들지 않는다. 배포 전에 운영 DB 에서 한 번 실행한다.
+**운영 반영:** 운영은 `ddl-auto: validate` 라 인덱스를 자동으로 만들지 않는다. 운영 DB 에 아래 SQL 을 직접 실행했다 (2026-12-24, 토큰 1건일 때라 바로 끝남, EXPLAIN 으로 인덱스 사용 확인).
 
 ```sql
 create index idx_refresh_token_expires_at on refresh_token (expires_at);
