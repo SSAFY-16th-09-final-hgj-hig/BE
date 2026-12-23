@@ -1,0 +1,10 @@
+#!/bin/bash
+# GitHub Actions 배포 키의 강제 명령 (authorized_keys 의 command=).
+# 키로 접속하면 이 스크립트만 실행되고, "deploy sha256:<digest>" 한 가지 명령만 허용한다.
+set -euo pipefail
+cmd="${SSH_ORIGINAL_COMMAND:-}"
+if [[ "$cmd" =~ ^deploy\ (sha256:[a-f0-9]{64})$ ]]; then
+  exec sudo -n /usr/local/bin/segwanbiseo-backend-deploy "${BASH_REMATCH[1]}"
+fi
+echo "허용되지 않은 명령입니다. 'deploy sha256:<digest>' 만 실행할 수 있습니다." >&2
+exit 2

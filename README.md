@@ -251,6 +251,22 @@ throw new GeneralException(MemberErrorCode.MEMBER_NOT_FOUND);
 - **엔티티를 바꿀 때**: `docs/db/schema.sql`도 함께 고칩니다. 다르면 `MySqlSchemaTest`가 실패하며, 테스트가 만든 `build/schema/mysql-create.sql`을 보고 맞추면 됩니다.
 - **첫 배포 이후**: 이미 있는 DB에 실행할 `ALTER` SQL을 PR 본문에 적고, 배포 전에 실행합니다.
 
+### 자동 배포
+
+`develop`에 머지하면 GitHub Actions(`.github/workflows/backend-cd.yaml`)가 운영 서버까지 배포합니다.
+
+1. 테스트·`bootJar` 빌드 → Docker Hub에 이미지 push (`latest`, `sha-<커밋>`)
+2. 웹 서버에 SSH로 `deploy sha256:<digest>` 실행 → 서버의 [`deploy/server/segwanbiseo-backend-deploy`](deploy/server/segwanbiseo-backend-deploy)가 처리
+   - 방금 올린 이미지를 digest로 받아 백엔드만 재시작 (약 20초 API 중단)
+   - 180초 안에 actuator health가 `UP`이 아니면 직전 이미지(`:rollback`)로 되돌리고 Actions를 실패로 표시
+   - 성공하면 안 쓰는 이미지를 지움 (서버 디스크가 작음)
+3. `https://segwanbiseo.kro.kr/api/v1/health` 확인
+
+- **DB 스키마를 바꾸는 PR은** 머지 전에 운영 DB에 `ALTER`를 먼저 실행합니다. 운영은 `ddl-auto: validate`라 스키마가 다르면 새 버전이 켜지지 않고 자동으로 롤백됩니다.
+- **Secrets**: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, `BE_DEPLOY_SSH_KEY`, `EC2_HOST`, `EC2_KNOWN_HOSTS`. `BE_DEPLOY_SSH_KEY`는 서버 `authorized_keys`에서 [`deploy/server/segwanbiseo-backend-deploy-ssh`](deploy/server/segwanbiseo-backend-deploy-ssh)만 실행하도록 묶인 전용 키입니다.
+- **서버 스크립트를 고치면** `/usr/local/bin/`에 같은 이름으로 다시 설치합니다 (`sudo install -o root -g root -m 755 ...`).
+- **수동 롤백**: 서버에서 `sudo docker tag hig26827463/segwanbiseo-backend:rollback hig26827463/segwanbiseo-backend:latest && sudo docker compose up -d backend`
+
 정책 검증·승인 관리자 API(`/api/v1/admin/policies`)는 기본으로 꺼져 있습니다. 쓰려면 `POLICY_ADMIN_ENABLED=true`를 주입하고, 관리자로 쓸 회원의 `role`을 DB에서 `ROLE_ADMIN`으로 바꾼 뒤 다시 로그인합니다.
 
 ## 협업 규칙

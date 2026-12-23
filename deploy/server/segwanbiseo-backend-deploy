@@ -1,0 +1,82 @@
+#!/bin/bash
+# 세관비서 백엔드 배포 (root 로 실행)
+#   segwanbiseo-backend-deploy sha256:<digest>
+# 1) 지정한 digest 이미지를 받는다
+# 2) 지금 돌고 있는 이미지를 :rollback 으로 남기고 새 이미지를 :latest 로 붙여 백엔드를 다시 만든다
+# 3) actuator health 가 UP 이 될 때까지 기다린다. 실패하면 :rollback 으로 되돌린다
+# 4) 성공하면 쓰지 않는 이미지를 지운다 (디스크가 작아서 필수)
+set -euo pipefail
+
+REPO="hig26827463/segwanbiseo-backend"
+COMPOSE_DIR="/home/ubuntu"
+CONTAINER="segwanbiseo-web-backend-1"
+HEALTH_TIMEOUT=180
+
+digest="${1:-}"
+if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+  echo "사용법: $0 sha256:<64자리 digest>" >&2
+  exit 2
+fi
+
+exec 9>/var/lock/segwanbiseo-backend-deploy.lock
+flock -n 9 || { echo "다른 배포가 진행 중입니다." >&2; exit 3; }
+
+log() { echo "[$(date '+%F %T')] $*"; }
+
+healthy() {
+  local deadline=$((SECONDS + HEALTH_TIMEOUT))
+  while [ $SECONDS -lt $deadline ]; do
+    if docker exec "$CONTAINER" wget -qO- http://localhost:8080/actuator/health 2>/dev/null | grep -q '"status":"UP"'; then
+      return 0
+    fi
+    sleep 5
+  done
+  return 1
+}
+
+recreate() {
+  (cd "$COMPOSE_DIR" && docker compose up -d --no-deps --force-recreate backend)
+}
+
+cd "$COMPOSE_DIR"
+log "이미지 받기: $REPO@$digest"
+docker pull -q "$REPO@$digest" >/dev/null
+new_id="$(docker image inspect -f '{{.Id}}' "$REPO@$digest")"
+current_id="$(docker inspect -f '{{.Image}}' "$CONTAINER" 2>/dev/null || true)"
+
+if [ "$new_id" = "$current_id" ]; then
+  log "이미 같은 이미지가 실행 중입니다. 상태만 확인합니다."
+  healthy && { log "정상"; exit 0; }
+  log "실행 중인 백엔드가 정상이 아닙니다." >&2
+  exit 1
+fi
+
+if [ -n "$current_id" ]; then
+  docker tag "$current_id" "$REPO:rollback"
+  log "이전 이미지를 $REPO:rollback 으로 보관 (${current_id:7:12})"
+fi
+docker tag "$new_id" "$REPO:latest"
+
+log "백엔드 재시작 (${new_id:7:12})"
+recreate
+
+if healthy; then
+  log "배포 성공: health UP"
+  docker image prune -f >/dev/null || true
+  exit 0
+fi
+
+log "배포 실패: ${HEALTH_TIMEOUT}초 안에 health 가 UP 이 되지 않았습니다. 최근 로그:" >&2
+docker logs --tail 40 "$CONTAINER" 2>&1 | cut -c1-300 >&2 || true
+
+if docker image inspect "$REPO:rollback" >/dev/null 2>&1 && [ -n "$current_id" ]; then
+  log "이전 이미지로 되돌립니다." >&2
+  docker tag "$REPO:rollback" "$REPO:latest"
+  recreate
+  if healthy; then
+    log "롤백 완료: 이전 버전이 정상 동작 중입니다." >&2
+  else
+    log "롤백 후에도 health 가 UP 이 아닙니다. 서버를 직접 확인해야 합니다." >&2
+  fi
+fi
+exit 1

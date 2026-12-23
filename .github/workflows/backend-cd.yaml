@@ -1,4 +1,4 @@
-name: Backend CD (Docker Hub)
+name: Backend CD
 
 on:
   push:
@@ -78,3 +78,38 @@ jobs:
           digest="$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/image-metadata.json")"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
           echo "ref=$repository@$digest" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      # 방금 올린 이미지(digest 고정)를 웹 서버에 배포한다.
+      # 서버의 deploy/server/segwanbiseo-backend-deploy 가 pull → 재시작 → health 확인 → 실패 시 rollback 을 맡는다.
+      # BE_DEPLOY_SSH_KEY 는 서버에서 "deploy sha256:<digest>" 명령만 실행할 수 있게 묶인 키다.
+      - name: Deploy to web server
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.BE_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          : "${SSH_KEY:?BE_DEPLOY_SSH_KEY is required}"
+          : "${KNOWN_HOSTS:?EC2_KNOWN_HOSTS is required}"
+          : "${EC2_HOST:?EC2_HOST is required}"
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+          trap 'rm -f ~/.ssh/deploy_key' EXIT
+
+          ssh -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 -o ServerAliveInterval=15 \
+            "ubuntu@${EC2_HOST}" "deploy $DIGEST"
+
+      - name: Verify public health check
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors https://segwanbiseo.kro.kr/api/v1/health
