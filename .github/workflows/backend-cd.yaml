@@ -1,0 +1,80 @@
+name: Backend CD (Docker Hub)
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: segwanbiseo-backend-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Test and build executable JAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon clean test bootJar
+
+          mapfile -t jars < <(find build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*-plain.jar')
+          if [ "${#jars[@]}" -ne 1 ]; then
+            echo "Expected one executable JAR, found ${#jars[@]}"
+            exit 1
+          fi
+
+          # Only these files enter the Docker context, never .env or credentials.
+          mkdir -p "$RUNNER_TEMP/image-context/receipts"
+          touch "$RUNNER_TEMP/image-context/receipts/.keep"
+          cp "${jars[0]}" "$RUNNER_TEMP/image-context/app.jar"
+          cp Dockerfile "$RUNNER_TEMP/image-context/Dockerfile"
+
+      - name: Build and push Docker Hub image
+        id: image
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${DOCKERHUB_USERNAME:?DOCKERHUB_USERNAME is required}"
+          : "${DOCKERHUB_TOKEN:?DOCKERHUB_TOKEN is required}"
+          [[ "$DOCKERHUB_USERNAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]]
+
+          repository="$DOCKERHUB_USERNAME/segwanbiseo-backend"
+          printf '%s\n' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          trap 'docker logout >/dev/null 2>&1 || true' EXIT
+
+          docker buildx create --name segwan-builder --driver docker-container --use --bootstrap
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --tag "$repository:sha-$GITHUB_SHA" \
+            --tag "$repository:latest" \
+            --metadata-file "$RUNNER_TEMP/image-metadata.json" \
+            --push "$RUNNER_TEMP/image-context"
+
+          digest="$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/image-metadata.json")"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "ref=$repository@$digest" >> "$GITHUB_OUTPUT"
