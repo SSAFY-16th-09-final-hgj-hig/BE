@@ -15,4 +15,5 @@ sql_level=warn
 [ "${STATS:-0}" = 1 ] && sql_level=debug
 opts=(--server.port=8081 --logging.level.org.hibernate.SQL=$sql_level --spring.jpa.properties.hibernate.format_sql=false)
 [ -n "${POOL:-}" ] && opts+=(--spring.datasource.hikari.maximum-pool-size=$POOL)
+[ -n "${TOKEN_CLEANUP_CRON:-}" ] && opts+=("--auth.token-cleanup.cron=$TOKEN_CLEANUP_CRON")  # 정리 작업을 바로 돌려 볼 때
 exec "$JAVA_HOME/bin/java" -Xms512m -Xmx1g -jar build/libs/segwanbiseo-server-0.0.1-SNAPSHOT.jar "${opts[@]}"

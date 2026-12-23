@@ -415,6 +415,7 @@ alter table policy_version add constraint uk_policy_version_seed_key unique (see
 create index idx_raw_snapshot_content_hash on raw_source_snapshot (content_hash);
 alter table raw_source_snapshot add constraint UKp0g2bxuvclncoy4gd87i7fvfw unique (storage_key);
 alter table receipt add constraint UK33yf5n59e4e2vvyy1sa3fmbq0 unique (s3_key);
+create index idx_refresh_token_expires_at on refresh_token (expires_at);
 alter table refresh_token add constraint UKkdj16cltjxdksuyiosdhliveg unique (token_hash);
 alter table trip_traveler add constraint UK7v2uscltq6eakjqludkqg8ohj unique (trip_id);
 
