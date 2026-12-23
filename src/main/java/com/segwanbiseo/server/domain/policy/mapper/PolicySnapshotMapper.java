@@ -15,7 +15,6 @@ import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceRule;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Equivalence;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.ItemSelector;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RoundingRule;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RuleCondition;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxAdjustment;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxStep;
@@ -45,7 +44,7 @@ public class PolicySnapshotMapper {
             Set.copyOf(memberCountries),
             jurisdiction.getLimitCurrency(),
             jurisdiction.getTaxCurrency(),
-            new RoundingRule(jurisdiction.getRoundingScale(), jurisdiction.getRoundingMode()),
+            jurisdiction.roundingRule(),
             version.getDeductionOrder(),
             version.getAllowanceRules().stream().map(this::toRule).toList(),
             version.getTaxSteps().stream().map(this::toStep).toList(),
@@ -94,8 +93,8 @@ public class PolicySnapshotMapper {
     private TaxStep toStep(PolicyTaxStep step) {
         List<TaxTier> tiers = step.getTiers().stream().map(this::toTier).toList();
         return new TaxStep(step.getComponent(), step.getStepOrder(), toSelector(step.getSelector()), step.getType(),
-            step.getBaseRefs(), step.getRate(), tiers, step.getAmountPerUnit(), step.getUnitBasis(),
-            step.getPerQuantity());
+            step.getBaseRefs(), step.getRate(), tiers, step.getTierScope(), step.getAmountPerUnit(),
+            step.getUnitBasis(), step.getPerQuantity());
     }
 
     private TaxTier toTier(PolicyTaxTier tier) {
@@ -105,7 +104,7 @@ public class PolicySnapshotMapper {
     private TaxAdjustment toAdjustment(PolicyTaxAdjustment adjustment) {
         return new TaxAdjustment(adjustment.getCode(), adjustment.getAdjustmentOrder(), adjustment.getScenarios(),
             adjustment.getType(), adjustment.getBaseRefs(), adjustment.getRate(), adjustment.getCap(),
-            adjustment.getThreshold());
+            adjustment.getThreshold(), adjustment.getAdjustmentStage());
     }
 
     /**
@@ -159,6 +158,7 @@ public class PolicySnapshotMapper {
             .type(source.type())
             .baseRefs(source.baseRefs())
             .rate(source.rate())
+            .tierScope(source.tierScope())
             .amountPerUnit(source.amountPerUnit())
             .unitBasis(source.unitBasis())
             .perQuantity(source.perQuantity())
@@ -178,6 +178,7 @@ public class PolicySnapshotMapper {
             .rate(source.rate())
             .cap(source.cap())
             .threshold(source.threshold())
+            .adjustmentStage(source.stage())
             .build());
     }
 

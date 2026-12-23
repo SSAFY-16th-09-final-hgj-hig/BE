@@ -23,6 +23,7 @@ public final class AllocationUnit {
     private BigDecimal exempt = BigDecimal.ZERO;
     private BigDecimal taxable = BigDecimal.ZERO;
     private BigDecimal standaloneTax = BigDecimal.ZERO;
+    private List<RateSlice> rateSlices = List.of();
 
     public AllocationUnit(int lineIndex, int unitIndex, TaxableItem item) {
         this.lineIndex = lineIndex;
@@ -88,6 +89,18 @@ public final class AllocationUnit {
 
     public void assignStandaloneTax(BigDecimal tax) {
         this.standaloneTax = tax;
+    }
+
+    /**
+     * 물품 1개 안에서 세율이 달라지는 조각 (위 구간부터). 세율이 하나면 물품 전체가 조각 하나다.
+     */
+    public List<RateSlice> rateSlices() {
+        return rateSlices.isEmpty()
+            ? List.of(new RateSlice(BigDecimal.ZERO, BigDecimal.ONE, effectiveRate())) : rateSlices;
+    }
+
+    public void assignRateSlices(List<RateSlice> slices) {
+        this.rateSlices = List.copyOf(slices);
     }
 
     /**
