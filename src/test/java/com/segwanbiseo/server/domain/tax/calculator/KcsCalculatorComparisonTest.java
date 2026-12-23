@@ -5,49 +5,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.segwanbiseo.server.domain.item.entity.ItemCategory;
+import com.segwanbiseo.server.domain.policy.seed.PolicySeedReader;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.CalculationRequest;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.TaxableItem;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AdjustmentStage;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AdjustmentType;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AggregationScope;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceLimit;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceRule;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceUnit;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Comparison;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.ConditionType;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeclarationScenario;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.DeductionOrder;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Disposition;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.ItemSelector;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.MeasureBasis;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RoundingRule;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RoundingUnit;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RuleCondition;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxAdjustment;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxStep;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxTier;
-import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxationMode;
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.CalculationResult;
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.ItemAssessment;
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.RuleStatus;
 import com.segwanbiseo.server.domain.tax.calculator.dto.result.ScenarioTax;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * 관세청 여행자 휴대품 예상세액 조회 결과와 엔진 결과 대조 (#48).
  *
  * 기댓값은 관세청 계산기(https://www.customs.go.kr/kcs/ad/tax/ItemTaxCalculation.do)의 계산 함수에
  * 성인 1명, 1 USD = 1,337.88 KRW, 자진신고로 넣어 2026-12-23 에 얻은 값이다.
- * 세율은 같은 날 계산기가 쓰던 값이며, 출처를 붙인 공식 정책은 #24 시드에서 관리한다.
+ * 정책은 운영에 등록하는 파일(resources/policy)을 그대로 쓴다 (#24).
  */
 class KcsCalculatorComparisonTest {
 
@@ -55,111 +38,9 @@ class KcsCalculatorComparisonTest {
 
     private final TaxCalculator calculator = TaxCalculator.withDefaults();
 
-    // ---- 정책 ----
-
-    private static BigDecimal rate(String value) {
-        return new BigDecimal(value);
-    }
-
-    private static ItemSelector taxClass(String... values) {
-        return ItemSelector.of(ItemCategory.GENERAL).withTaxClasses(values);
-    }
-
-    private static ItemSelector liquor(String... subcategories) {
-        return ItemSelector.of(ItemCategory.LIQUOR).withSubcategories(subcategories);
-    }
-
-    private static TaxStep luxury(String threshold, String... taxClasses) {
-        return TaxStep.tieredPerUnit("SIMPLE", 5, taxClass(taxClasses),
-            List.of(new TaxTier(rate(threshold), rate("0.15")), new TaxTier(null, rate("0.45"))));
-    }
-
-    private static AllowanceRule rule(String code, int order, ItemSelector selector, TaxationMode mode,
-                                      AllowanceLimit... limits) {
-        return new AllowanceRule(code, order, selector, List.of(limits), AggregationScope.SELECTOR, Comparison.LTE,
-            mode, Disposition.TAXABLE, Disposition.TAXABLE, List.of());
-    }
-
-    private static ItemSelector tobacco(String subcategory) {
-        return ItemSelector.of(ItemCategory.TOBACCO).withSubcategories(subcategory);
-    }
-
-    private static ItemSelector electronics() {
-        return taxClass("SMARTPHONE", "COMPUTER", "DIGITAL_CAMERA", "PORTABLE_AUDIO");
-    }
-
-    // 종류마다 한도가 따로 있지만 한 종류만 면세한다. 주류·담배는 19세가 되는 해부터
-    private static AllowanceRule tobaccoKind(String subcategory, AllowanceLimit limit) {
-        return new AllowanceRule("TOBACCO_" + subcategory, 10, tobacco(subcategory), List.of(limit),
-            AggregationScope.SELECTOR, Comparison.LTE, TaxationMode.ITEM_SELECTION, Disposition.TAXABLE,
-            Disposition.TAXABLE, List.of(RuleCondition.of(ConditionType.MIN_YEAR_AGE, 19)), "TOBACCO");
-    }
-
-    private static TaxStep tobaccoTax(String component, String subcategory, int amount, MeasureBasis basis, int per) {
-        return TaxStep.perUnit(component, 20, tobacco(subcategory), valueOf(amount), basis, valueOf(per));
-    }
-
-    private static PolicySnapshot korea() {
-        ItemSelector allLiquor = ItemSelector.of(ItemCategory.LIQUOR);
-        ItemSelector tobacco = ItemSelector.of(ItemCategory.TOBACCO);
-        List<AllowanceRule> rules = List.of(
-            rule("LIQUOR", 10, allLiquor, TaxationMode.ITEM_SELECTION,
-                AllowanceLimit.of(AllowanceUnit.LITER, valueOf(2)), AllowanceLimit.of(AllowanceUnit.AMOUNT, valueOf(400))),
-            tobaccoKind("CIGARETTE", AllowanceLimit.of(AllowanceUnit.PIECE, valueOf(200))),
-            tobaccoKind("HEATED", AllowanceLimit.of(AllowanceUnit.PIECE, valueOf(200))),
-            tobaccoKind("CIGAR", AllowanceLimit.of(AllowanceUnit.PIECE, valueOf(50))),
-            tobaccoKind("LIQUID", AllowanceLimit.of(AllowanceUnit.MILLILITER, valueOf(20))),
-            tobaccoKind("PIPE_TOBACCO", AllowanceLimit.of(AllowanceUnit.GRAM, valueOf(250))),
-            rule("PERFUME", 10, ItemSelector.of(ItemCategory.PERFUME), TaxationMode.ITEM_SELECTION,
-                AllowanceLimit.of(AllowanceUnit.MILLILITER, valueOf(100))),
-            rule("GENERAL", 20, ItemSelector.of(ItemCategory.GENERAL), TaxationMode.EXCESS_ONLY,
-                AllowanceLimit.of(AllowanceUnit.AMOUNT, valueOf(800))));
-        List<TaxStep> steps = List.of(
-            TaxStep.rate("SIMPLE", 5, ItemSelector.of(ItemCategory.GENERAL, ItemCategory.PERFUME), rate("0.15")),
-            TaxStep.rate("SIMPLE", 5, taxClass("CLOTHING"), rate("0.18")),
-            TaxStep.rate("SIMPLE", 5, taxClass("FUR"), rate("0.19")),
-            TaxStep.rate("SIMPLE", 5, electronics(), BigDecimal.ZERO),
-            luxury("1923000", "BAG", "WATCH"),
-            luxury("4808000", "JEWELRY"),
-            TaxStep.rate("CUSTOMS", 10, liquor("WHISKY", "OTHER_SPIRIT"), rate("0.20")),
-            TaxStep.rate("CUSTOMS", 10, liquor("WINE", "BRANDY", "SAKE", "GRAIN_WINE"), rate("0.15")),
-            TaxStep.rate("CUSTOMS", 10, liquor("BEER", "SOJU"), rate("0.30")),
-            TaxStep.rate("CUSTOMS", 10, tobacco, rate("0.40")),
-            TaxStep.rate("CUSTOMS", 10, tobacco("LIQUID"), rate("0.08")),
-            TaxStep.rate("LIQUOR_TAX", 20, liquor("SPIRIT"), rate("0.72"), TaxStep.BASE, "CUSTOMS"),
-            TaxStep.rate("LIQUOR_TAX", 20, liquor("WINE", "SAKE", "GRAIN_WINE"), rate("0.30"), TaxStep.BASE, "CUSTOMS"),
-            TaxStep.perUnit("LIQUOR_TAX", 20, liquor("BEER"), rate("885.7"), MeasureBasis.VOLUME_ML, valueOf(1000)),
-            TaxStep.rate("EDUCATION_TAX", 30, allLiquor, rate("0.30"), "LIQUOR_TAX"),
-            TaxStep.rate("EDUCATION_TAX", 30, liquor("WINE", "SAKE"), rate("0.10"), "LIQUOR_TAX"),
-            TaxStep.rate("EDUCATION_TAX", 30, liquor("GRAIN_WINE"), BigDecimal.ZERO, "LIQUOR_TAX"),
-            tobaccoTax("EXCISE", "CIGARETTE", 594, MeasureBasis.PIECE, 20),
-            tobaccoTax("EXCISE", "HEATED", 529, MeasureBasis.PIECE, 20),
-            tobaccoTax("EXCISE", "CIGAR", 61, MeasureBasis.MASS_GRAM, 1),
-            tobaccoTax("EXCISE", "LIQUID", 370, MeasureBasis.VOLUME_ML, 1),
-            tobaccoTax("EXCISE", "PIPE_TOBACCO", 21, MeasureBasis.MASS_GRAM, 1),
-            tobaccoTax("TOBACCO_TAX", "CIGARETTE", 1007, MeasureBasis.PIECE, 20),
-            tobaccoTax("TOBACCO_TAX", "HEATED", 897, MeasureBasis.PIECE, 20),
-            tobaccoTax("TOBACCO_TAX", "CIGAR", 103, MeasureBasis.MASS_GRAM, 1),
-            tobaccoTax("TOBACCO_TAX", "LIQUID", 628, MeasureBasis.VOLUME_ML, 1),
-            tobaccoTax("TOBACCO_TAX", "PIPE_TOBACCO", 36, MeasureBasis.MASS_GRAM, 1),
-            TaxStep.rate("LOCAL_EDUCATION_TAX", 30, tobacco, rate("0.4399"), "TOBACCO_TAX"),
-            TaxStep.rate("VAT", 40, allLiquor, rate("0.10"), TaxStep.BASE, "CUSTOMS", "LIQUOR_TAX", "EDUCATION_TAX"),
-            TaxStep.rate("VAT", 40, tobacco, rate("0.10"), TaxStep.BASE, "CUSTOMS", "EXCISE"),
-            TaxStep.rate("VAT", 40, electronics(), rate("0.10")));
-        List<TaxAdjustment> adjustments = List.of(
-            new TaxAdjustment("SELF_REPORT", 10, Set.of(DeclarationScenario.SELF_REPORTED), AdjustmentType.REDUCTION,
-                List.of("SIMPLE", "CUSTOMS"), rate("0.30"), valueOf(200_000), null)
-                .withStage(AdjustmentStage.BEFORE_NEXT_TAXES),
-            new TaxAdjustment("PENALTY", 20, Set.of(DeclarationScenario.UNDECLARED), AdjustmentType.SURCHARGE,
-                List.of(TaxAdjustment.TOTAL), rate("0.40"), null, null),
-            new TaxAdjustment("REPEATED_PENALTY", 20, Set.of(DeclarationScenario.REPEATED_UNDECLARED),
-                AdjustmentType.SURCHARGE, List.of(TaxAdjustment.TOTAL), rate("0.60"), null, null),
-            new TaxAdjustment("MINIMUM", 30, Set.of(DeclarationScenario.values()), AdjustmentType.WAIVE_BELOW,
-                List.of(TaxAdjustment.TOTAL), null, null, valueOf(10_000)));
-        return new PolicySnapshot("KR", Set.of("KR"), "USD", "KRW",
-            new RoundingRule(-1, RoundingMode.DOWN, RoundingUnit.COMPONENT), DeductionOrder.DOMESTIC_THEN_HIGHEST_RATE, rules,
-            steps, adjustments);
-    }
+    // 실제로 등록하는 정책 파일로 계산한다
+    private static final PolicySnapshot KOREA = new PolicySeedReader().readAll().stream()
+        .filter(seed -> seed.key().equals("KR-2026-04")).findFirst().orElseThrow().toSnapshot();
 
     // ---- 품목 (가격은 물품 1개 기준) ----
 
@@ -202,6 +83,10 @@ class KcsCalculatorComparisonTest {
         return new Goods(ItemCategory.TOBACCO, subcategory, null, usd, 1, ml, gram, pieces, false);
     }
 
+    private static Goods twoPacks(String subcategory, String usd, int gram) {
+        return new Goods(ItemCategory.TOBACCO, subcategory, null, usd, 2, null, gram, null, false);
+    }
+
     private static Goods arrivalDomestic(String taxClass, String usd) {
         return new Goods(ItemCategory.GENERAL, null, taxClass, usd, 1, null, null, null, true);
     }
@@ -209,7 +94,7 @@ class KcsCalculatorComparisonTest {
     private CalculationResult calculate(List<Goods> goods) {
         List<TaxableItem> items = Stream.iterate(0, i -> i < goods.size(), i -> i + 1)
             .map(i -> goods.get(i).toItem(i + 1)).toList();
-        return calculator.calculate(new CalculationRequest(korea(), Fixtures.adult(), items, Fixtures.SELF));
+        return calculator.calculate(new CalculationRequest(KOREA, Fixtures.adult(), items, Fixtures.SELF));
     }
 
     private static ScenarioTax scenario(CalculationResult result, DeclarationScenario scenario) {
@@ -283,6 +168,16 @@ class KcsCalculatorComparisonTest {
             Arguments.of("노트북 1500", 93_650, List.of(goods("COMPUTER", "1500"))),
             Arguments.of("디지털카메라 1500", 93_650, List.of(goods("DIGITAL_CAMERA", "1500"))),
             Arguments.of("MP3 1000", 26_750, List.of(goods("PORTABLE_AUDIO", "1000"))),
+            Arguments.of("신발 1000", 33_710, List.of(goods("FOOTWEAR", "1000"))),
+            // 한 봉지는 면세, 한 봉지는 과세
+            Arguments.of("기타 전자담배 110g x 2", 36_460, List.of(twoPacks("OTHER_ECIGARETTE", "30", 110))),
+            Arguments.of("물담배 250g x 2", 400_720, List.of(twoPacks("WATER_PIPE", "50", 250))),
+            Arguments.of("씹는담배 250g x 2", 217_440, List.of(twoPacks("CHEWING_TOBACCO", "50", 250))),
+            Arguments.of("코담배 250g x 2", 40_760, List.of(twoPacks("SNUFF", "50", 250))),
+            // 간이세율을 쓸 수 있는 물품 1개 가격의 상한 직전 (1,000만 원, 모피 4,310,345원)
+            Arguments.of("일반 7474", 1_139_350, List.of(goods("GENERAL", "7474"))),
+            Arguments.of("가방 7400", 3_196_600, List.of(goods("BAG", "7400"))),
+            Arguments.of("모피 3221", 430_780, List.of(goods("FUR", "3221"))),
             // 감면 상한을 여러 물품이 나눠 쓰는 경우 (감면 효과가 큰 주류부터)
             Arguments.of("위스키 1000 + 가방 3000", 2_537_990,
                 List.of(bottle("WHISKY", 700, "1000", 1), goods("BAG", "3000"))),
@@ -381,9 +276,82 @@ class KcsCalculatorComparisonTest {
         CalculationResult result = calculate(
             List.of(carton("50", 1), tobacco("HEATED", "50", null, null, 200)));
 
-        assertThat(status(result, "TOBACCO_CIGARETTE")).isEqualTo(RuleStatus.WITHIN);
-        assertThat(status(result, "TOBACCO_HEATED")).isEqualTo(RuleStatus.NOT_SELECTED);
-        assertThat(status(result, "TOBACCO_LIQUID")).isEqualTo(RuleStatus.NO_ITEMS);
+        assertThat(status(result, "KR_TOBACCO_CIGARETTE")).isEqualTo(RuleStatus.WITHIN);
+        assertThat(status(result, "KR_TOBACCO_HEATED")).isEqualTo(RuleStatus.NOT_SELECTED);
+        assertThat(status(result, "KR_TOBACCO_LIQUID")).isEqualTo(RuleStatus.NO_ITEMS);
+    }
+
+    // 관세청 계산기는 탁주와 맥주의 코드가 같아 탁주에도 맥주 세율을 쓴다. 주세법 8조(1L 44.4원)로 직접 계산한 값과 비교한다
+    // 관세 (100,341 - 30,102) = 70,230, 주세 1.8L x 44.4 = 70, 부가세 (668,940 + 70,230 + 70) x 10% = 73,920
+    @Test
+    void 탁주는_리터당_주세를_쓰고_교육세가_없다() {
+        CalculationResult result = calculate(List.of(bottle("TAKJU", 1800, "500", 1)));
+
+        assertThat(scenario(result, DeclarationScenario.SELF_REPORTED).estimatedTotal())
+            .isEqualByComparingTo("144220");
+        assertThat(result.items().getFirst().taxComponents()).doesNotContainKey("EDUCATION_TAX");
+    }
+
+    // 관세청 계산기에 없는 분류. 관세법 시행령 별표 2 의 세율: 초과분 USD 200 = 267,576원, 자진신고 30% 감면
+    @ParameterizedTest(name = "{0} -> {1}원")
+    @CsvSource({"LEATHER_CLOTHING, 33710", "DEER_ANTLER, 39330", "GAMING_DEVICE, 88030"})
+    void 관세청_계산기에_없는_분류는_간이세율표대로_계산한다(String taxClass, String expected) {
+        CalculationResult result = calculate(List.of(goods(taxClass, "1000")));
+
+        assertThat(scenario(result, DeclarationScenario.SELF_REPORTED).estimatedTotal())
+            .isEqualByComparingTo(expected);
+    }
+
+    // ---- 세금을 적게 안내하지 않도록 확정하지 않는 경우 ----
+
+    @ParameterizedTest
+    @CsvSource({"GENERAL, 7475", "BAG, 7475", "JEWELRY, 7475", "FUR, 3222"})
+    void 간이세율_상한을_넘는_물품은_계산하지_않고_확정할_수_없다고_알린다(String taxClass, String usd) {
+        CalculationResult result = calculate(List.of(goods(taxClass, usd)));
+
+        assertThat(result.indeterminate()).isTrue();
+        assertThat(result.warnings()).contains("OVER_RATE_LIMIT:SIMPLE:1");
+    }
+
+    @Test
+    void 간이세율_상한은_합계가_아니라_물품_1개_가격으로_판단한다() {
+        CalculationResult result = calculate(List.of(goods("GENERAL", "4000", 3)));
+
+        assertThat(result.indeterminate()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SPIRIT", "OTHER_LIQUOR"})
+    @NullSource
+    void 종류를_모르는_주류는_한도를_넘으면_확정할_수_없다고_알린다(String subcategory) {
+        CalculationResult result = calculate(List.of(bottle(subcategory, 700, "500", 1)));
+
+        assertThat(result.indeterminate()).isTrue();
+        assertThat(result.warnings()).contains("NO_TAX_STEP:1");
+    }
+
+    @Test
+    void 종류를_모르는_주류도_한도_이내면_면세다() {
+        CalculationResult result = calculate(List.of(bottle("OTHER_LIQUOR", 700, "100", 1)));
+
+        assertThat(result.indeterminate()).isFalse();
+        assertThat(scenario(result, DeclarationScenario.SELF_REPORTED).total()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void 종류를_모르는_담배는_확정할_수_없다고_알린다() {
+        CalculationResult result = calculate(List.of(tobacco("OTHER_TOBACCO", "100", null, 300, null)));
+
+        assertThat(result.indeterminate()).isTrue();
+        assertThat(result.warnings()).contains("NO_TAX_STEP:1");
+    }
+
+    @Test
+    void 과세되는_시가의_중량이_없으면_확정할_수_없다고_알린다() {
+        CalculationResult result = calculate(List.of(tobacco("CIGAR", "100", null, null, 60)));
+
+        assertThat(result.indeterminate()).isTrue();
+        assertThat(result.warnings()).contains("MISSING_MEASURE:EXCISE:1", "MISSING_MEASURE:TOBACCO_TAX:1");
     }
 
     private static RuleStatus status(CalculationResult result, String code) {
