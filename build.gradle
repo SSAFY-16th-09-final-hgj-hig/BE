@@ -75,7 +75,7 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform {
-        excludeTags 'rag-eval'
+        excludeTags 'rag-eval', 'receipt-eval'
     }
 }
 
@@ -88,6 +88,22 @@ tasks.register('ragEval', Test) {
     useJUnitPlatform {
         includeTags 'rag-eval'
     }
+    testLogging {
+        showStandardStreams = true
+    }
+    outputs.upToDateWhen { false }
+}
+
+// 실제 영수증과 정답으로 영수증 인식 프롬프트의 정확도를 측정한다. .env 의 GMS_API_KEY 가 필요하다. (반복 횟수: -Pruns=3)
+tasks.register('receiptEval', Test) {
+    group = 'verification'
+    description = '실제 영수증으로 AI 인식 정확도를 측정합니다.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags 'receipt-eval'
+    }
+    systemProperty 'receipt-eval.runs', providers.gradleProperty('runs').getOrElse('1')
     testLogging {
         showStandardStreams = true
     }
