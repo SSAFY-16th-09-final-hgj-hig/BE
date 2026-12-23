@@ -23,6 +23,9 @@ logging:
 auth:
   cookie:
     secure: false  # 로컬은 HTTP라 Secure 쿠키를 저장하지 않는 브라우저(Safari)가 있음. 운영 환경은 기본값 true 사용
+  kakao:
+    redirect-uri: http://localhost:8080/api/v1/auth/kakao/callback  # 카카오에 등록한 주소와 같아야 함
+    frontend-url: http://localhost:5173
 
 cors:
   allowed-origins: http://localhost:5173  # Vue(Vite) 개발 서버
