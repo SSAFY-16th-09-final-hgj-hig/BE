@@ -1,9 +1,12 @@
 package com.segwanbiseo.server.global.security;
 
-import com.segwanbiseo.server.domain.member.entity.Role;
+import com.segwanbiseo.server.domain.member.entity.AuthProvider;
+import com.segwanbiseo.server.domain.member.entity.Member;
+import com.segwanbiseo.server.domain.member.repository.MemberRepository;
 import com.segwanbiseo.server.global.exception.ErrorCode;
 import com.segwanbiseo.server.global.security.jwt.JwtProvider;
 import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -24,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @SpringBootTest
 @AutoConfigureMockMvc
+@Transactional
 class SecurityConfigTest {  // SecurityConfig의 기본 거부(deny by default) 정책 검증
     // 공개 경로가 아닌 곳에 인증 없이 들어오면 항상 401 + ApiResponse 형식으로 응답
 
@@ -32,6 +37,19 @@ class SecurityConfigTest {  // SecurityConfig의 기본 거부(deny by default) 
 
     @Autowired
     private JwtProvider jwtProvider;
+
+    @Autowired
+    private MemberRepository memberRepository;
+
+    private Member member;
+
+    @BeforeEach
+    void setUp() {  // 필터가 회원 상태를 확인하므로 실제 회원이 필요함
+        member = memberRepository.save(Member.builder()
+            .nickname("테스터")
+            .authProvider(AuthProvider.LOCAL)
+            .build());
+    }
 
     @Test
     void 인증_없이_보호된_경로에_접근하면_401과_공통_응답_형식을_반환한다() throws Exception {
@@ -64,7 +82,7 @@ class SecurityConfigTest {  // SecurityConfig의 기본 거부(deny by default) 
 
     @Test
     void 유효한_토큰이면_보호된_경로에_접근할_수_있다() throws Exception {
-        String token = jwtProvider.createAccessToken(1L, Role.ROLE_USER);
+        String token = jwtProvider.createAccessToken(member.getId(), member.getRole());
 
         mockMvc.perform(get("/api/v1/boards")
                 .cookie(new Cookie("access_token", token)))
@@ -73,7 +91,7 @@ class SecurityConfigTest {  // SecurityConfig의 기본 거부(deny by default) 
 
     @Test
     void 위조된_토큰이면_401을_반환한다() throws Exception {
-        String token = jwtProvider.createAccessToken(1L, Role.ROLE_USER) + "tampered";
+        String token = jwtProvider.createAccessToken(member.getId(), member.getRole()) + "tampered";
 
         expectUnauthorized(mockMvc.perform(get("/api/v1/boards")
             .cookie(new Cookie("access_token", token))));
@@ -81,7 +99,7 @@ class SecurityConfigTest {  // SecurityConfig의 기본 거부(deny by default) 
 
     @Test
     void Authorization_헤더로_보낸_토큰은_인정하지_않는다() throws Exception {
-        String token = jwtProvider.createAccessToken(1L, Role.ROLE_USER);
+        String token = jwtProvider.createAccessToken(member.getId(), member.getRole());
 
         expectUnauthorized(mockMvc.perform(get("/api/v1/boards")
             .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)));
@@ -89,7 +107,7 @@ class SecurityConfigTest {  // SecurityConfig의 기본 거부(deny by default) 
 
     @Test
     void 다른_이름의_쿠키로_보낸_토큰은_인정하지_않는다() throws Exception {
-        String token = jwtProvider.createAccessToken(1L, Role.ROLE_USER);
+        String token = jwtProvider.createAccessToken(member.getId(), member.getRole());
 
         expectUnauthorized(mockMvc.perform(get("/api/v1/boards")
             .cookie(new Cookie("refresh_token", token))));

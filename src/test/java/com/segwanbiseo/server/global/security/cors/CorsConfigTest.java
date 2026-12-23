@@ -1,8 +1,11 @@
 package com.segwanbiseo.server.global.security.cors;
 
-import com.segwanbiseo.server.domain.member.entity.Role;
+import com.segwanbiseo.server.domain.member.entity.AuthProvider;
+import com.segwanbiseo.server.domain.member.entity.Member;
+import com.segwanbiseo.server.domain.member.repository.MemberRepository;
 import com.segwanbiseo.server.global.security.jwt.JwtProvider;
 import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -11,6 +14,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -19,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @SpringBootTest
 @AutoConfigureMockMvc
+@Transactional
 class CorsConfigTest {
 
     private static final String FRONTEND_ORIGIN = "http://localhost:5173";
@@ -29,6 +34,19 @@ class CorsConfigTest {
 
     @Autowired
     private JwtProvider jwtProvider;
+
+    @Autowired
+    private MemberRepository memberRepository;
+
+    private Member member;
+
+    @BeforeEach
+    void setUp() {  // 필터가 회원 상태를 확인하므로 실제 회원이 필요함
+        member = memberRepository.save(Member.builder()
+            .nickname("테스터")
+            .authProvider(AuthProvider.LOCAL)
+            .build());
+    }
 
     @Test
     void 허용한_FE의_사전_요청은_인증_없이_통과한다() throws Exception {
@@ -69,7 +87,7 @@ class CorsConfigTest {
     }
 
     private Cookie accessTokenCookie() {
-        return new Cookie("access_token", jwtProvider.createAccessToken(1L, Role.ROLE_USER));
+        return new Cookie("access_token", jwtProvider.createAccessToken(member.getId(), member.getRole()));
     }
 
 }

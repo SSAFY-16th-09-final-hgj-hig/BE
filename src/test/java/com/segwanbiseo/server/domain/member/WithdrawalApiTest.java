@@ -20,6 +20,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -88,6 +89,18 @@ public class WithdrawalApiTest {
         login().andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("AUTH_403"));
         mockMvc.perform(post("/api/v1/auth/reissue").cookie(new Cookie("refresh_token", otherDeviceToken)))
             .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 탈퇴하면_이미_발급된_Access_Token도_바로_차단된다() throws Exception {
+        Cookie otherDevice = accessToken(local);
+        mockMvc.perform(get("/api/v1/users/me").cookie(otherDevice)).andExpect(status().isOk());
+
+        withdraw(local, "{\"password\":\"Passw0rd!\"}").andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/users/me").cookie(otherDevice))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.code").value("COMMON_401"));
     }
 
     @Test
