@@ -12,6 +12,7 @@ import com.segwanbiseo.server.domain.policy.entity.PolicyVersion;
 import com.segwanbiseo.server.domain.policy.entity.VerificationStatus;
 import com.segwanbiseo.server.domain.policy.entity.source.PolicySource;
 import com.segwanbiseo.server.domain.policy.entity.source.SourceType;
+import com.segwanbiseo.server.domain.policy.event.PolicyChangedEvent;
 import com.segwanbiseo.server.domain.policy.exception.PolicyErrorCode;
 import com.segwanbiseo.server.domain.policy.mapper.PolicySnapshotMapper;
 import com.segwanbiseo.server.domain.policy.repository.CustomsJurisdictionRepository;
@@ -23,6 +24,7 @@ import com.segwanbiseo.server.global.exception.GeneralException;
 import java.time.LocalDateTime;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,11 +47,13 @@ public class PolicyReviewService {
     private final PolicyReader policyReader;
     private final PolicySnapshotMapper snapshotMapper;
     private final PolicyInspector inspector;
+    private final ApplicationEventPublisher events;
 
     /**
      * 외부에서 수집한 후보에 관리자가 찾은 공식 원문을 붙인다
      */
     public void addOfficialSource(Long adminId, Long policyVersionId, OfficialSourceRequest request) {
+        events.publishEvent(new PolicyChangedEvent());  // 커밋된 뒤 세액 계산용 정책 캐시를 비운다
         PolicyVersion version = getForUpdate(policyVersionId);
         version.addSource(PolicySource.builder()
             .policyVersion(version)
@@ -72,6 +76,7 @@ public class PolicyReviewService {
      * 승인하면 시행 시작일부터 계산에 쓰인다. 먼저 시행 중이던 버전은 규칙을 고치지 않고 시행만 끝낸다.
      */
     public void approve(Long adminId, Long policyVersionId, PolicyApproveRequest request) {
+        events.publishEvent(new PolicyChangedEvent());  // 커밋된 뒤 세액 계산용 정책 캐시를 비운다
         PolicyVersion version = getForUpdate(policyVersionId);
         version.approve(adminId, LocalDateTime.now(), request.note());
 
@@ -93,6 +98,7 @@ public class PolicyReviewService {
     }
 
     public void reject(Long adminId, Long policyVersionId, String reason) {
+        events.publishEvent(new PolicyChangedEvent());  // 커밋된 뒤 세액 계산용 정책 캐시를 비운다
         PolicyVersion version = getForUpdate(policyVersionId);
         version.reject(adminId, LocalDateTime.now(), reason);
         record(adminId, version, PolicyAuditAction.REJECTED, reason);
@@ -102,6 +108,7 @@ public class PolicyReviewService {
      * 승인한 정책의 사용을 멈춘다. 이 버전을 쓰던 기간은 다른 승인된 버전이 없으면 계산하지 않는다.
      */
     public void expire(Long adminId, Long policyVersionId, String reason) {
+        events.publishEvent(new PolicyChangedEvent());  // 커밋된 뒤 세액 계산용 정책 캐시를 비운다
         PolicyVersion version = getForUpdate(policyVersionId);
         version.expire();
         record(adminId, version, PolicyAuditAction.EXPIRED, reason);

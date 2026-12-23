@@ -6,9 +6,6 @@ import com.segwanbiseo.server.domain.item.entity.ItemCategory;
 import com.segwanbiseo.server.domain.item.entity.PurchaseItem;
 import com.segwanbiseo.server.domain.item.repository.PurchaseItemRepository;
 import com.segwanbiseo.server.domain.policy.entity.CoverageLevel;
-import com.segwanbiseo.server.domain.policy.entity.CustomsJurisdiction;
-import com.segwanbiseo.server.domain.policy.entity.PolicyVersion;
-import com.segwanbiseo.server.domain.policy.service.PolicyReader;
 import com.segwanbiseo.server.domain.recipient.entity.Recipient;
 import com.segwanbiseo.server.domain.recipient.service.RecipientReader;
 import com.segwanbiseo.server.domain.tax.calculator.TaxCalculator;
@@ -18,12 +15,13 @@ import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
 import com.segwanbiseo.server.domain.tax.dto.response.CalculationStatus;
 import com.segwanbiseo.server.domain.tax.dto.response.ExcludedItemResponse;
 import com.segwanbiseo.server.domain.tax.dto.response.ExcludedItemResponse.Reason;
+import com.segwanbiseo.server.domain.tax.service.TaxPolicyCache.JurisdictionPolicy;
+import com.segwanbiseo.server.domain.tax.service.TaxPolicyCache.VersionPolicy;
 import com.segwanbiseo.server.domain.trip.service.TripEntry;
 import com.segwanbiseo.server.domain.trip.service.TripTravelerService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +41,7 @@ public class TripTaxCalculator {
 
     private final TripTravelerService travelerService;
     private final PurchaseItemRepository itemRepository;
-    private final PolicyReader policyReader;
+    private final TaxPolicyCache policyCache;
     private final ExchangeRateService exchangeRateService;
     private final RecipientReader recipientReader;
     private final TaxCalculator taxCalculator;
@@ -59,20 +57,20 @@ public class TripTaxCalculator {
         if (entryCountry == null) {
             return result.status(CalculationStatus.ENTRY_COUNTRY_REQUIRED).build();
         }
-        Optional<CustomsJurisdiction> found = policyReader.findJurisdictionByCountry(entryCountry);
+        // 관할·지원 수준·정책은 캐시에서 읽는다 (TaxPolicyCache)
+        Optional<JurisdictionPolicy> found = policyCache.findByCountry(entryCountry);
         if (found.isEmpty()) {
             return result.status(CalculationStatus.JURISDICTION_NOT_SUPPORTED).build();
         }
-        CustomsJurisdiction jurisdiction = found.get();
-        Map<ItemCategory, CoverageLevel> coverages = coverages(jurisdiction);
-        result.jurisdiction(jurisdiction).coverages(coverages);
+        JurisdictionPolicy jurisdiction = found.get();
+        Map<ItemCategory, CoverageLevel> coverages = jurisdiction.coverages();
+        result.jurisdiction(jurisdiction.jurisdiction()).coverages(coverages);
 
-        Optional<PolicyVersion> version =
-            policyReader.findApplicableVersion(jurisdiction.getCode(), entry.entryDate());
+        Optional<VersionPolicy> version = jurisdiction.applicableOn(entry.entryDate());
         if (version.isEmpty()) {
             return result.status(CalculationStatus.POLICY_NOT_AVAILABLE).build();
         }
-        PolicySnapshot policy = policyReader.toSnapshot(version.get());
+        PolicySnapshot policy = version.get().snapshot();
 
         Converter converter = new Converter(policy, entry.entryDate());
         Map<Long, PurchaseItem> purchases = new LinkedHashMap<>();
@@ -96,7 +94,7 @@ public class TripTaxCalculator {
         Long selfId = recipientReader.findSelf(memberId).map(Recipient::getId)
             .orElse(TripTaxResult.NO_SELF_RECIPIENT);
         return result.status(CalculationStatus.AVAILABLE)
-            .version(version.get())
+            .policyInfo(version.get().info())
             .policy(policy)
             .purchases(purchases)
             .taxables(taxables)
@@ -107,13 +105,6 @@ public class TripTaxCalculator {
             .build();
     }
 
-    private Map<ItemCategory, CoverageLevel> coverages(CustomsJurisdiction jurisdiction) {
-        Map<ItemCategory, CoverageLevel> coverages = new EnumMap<>(ItemCategory.class);
-        for (ItemCategory category : ItemCategory.values()) {
-            coverages.put(category, policyReader.coverageOf(jurisdiction, category));
-        }
-        return coverages;
-    }
 
     private static ExcludedItemResponse exclude(PurchaseItem item, CoverageLevel coverage, Reason reason) {
         return new ExcludedItemResponse(item.getId(), item.getItemName(), item.getCategory(), coverage, reason);

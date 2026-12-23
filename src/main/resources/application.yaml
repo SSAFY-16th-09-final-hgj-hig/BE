@@ -7,6 +7,9 @@ spring:
 
   jpa:
     open-in-view: false
+    properties:
+      hibernate:
+        default_batch_fetch_size: 100  # 지연 로딩 컬렉션을 부모 100개씩 IN 으로 묶어 조회한다 (정책 규칙의 하위 표 N+1 방지)
 
   servlet:
     multipart:

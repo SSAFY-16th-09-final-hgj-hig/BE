@@ -58,6 +58,13 @@ public class PolicyReader {
     }
 
     /**
+     * 관할의 승인된 버전 전체. 시행 시작일, 버전 번호가 큰 순서 (기준일을 가리지 않는다)
+     */
+    public List<PolicyVersion> findVerifiedVersions(String jurisdictionCode) {
+        return versionRepository.findAllByJurisdictionCode(jurisdictionCode, VerificationStatus.VERIFIED);
+    }
+
+    /**
      * 계산 엔진 입력: 승인됐고 기준일에 시행 중인 버전을 엔진 입력으로 바꾼다. 쓸 수 있는 버전이 없으면 비어 있다.
      */
     public Optional<PolicySnapshot> findApplicableSnapshot(String jurisdictionCode, LocalDate date) {

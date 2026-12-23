@@ -24,12 +24,14 @@ import com.segwanbiseo.server.domain.item.entity.TaxClass;
 import com.segwanbiseo.server.domain.member.entity.AuthProvider;
 import com.segwanbiseo.server.domain.member.entity.Member;
 import com.segwanbiseo.server.domain.policy.entity.CoverageLevel;
+import com.segwanbiseo.server.domain.policy.event.PolicyChangedEvent;
 import com.segwanbiseo.server.domain.policy.repository.JurisdictionCoverageRepository;
 import com.segwanbiseo.server.domain.policy.seed.PolicySeedReader;
 import com.segwanbiseo.server.domain.policy.seed.PolicySeedRegistrar;
 import com.segwanbiseo.server.domain.policy.service.PolicyReader;
 import com.segwanbiseo.server.domain.recipient.entity.Recipient;
 import com.segwanbiseo.server.domain.recipient.repository.RecipientRepository;
+import com.segwanbiseo.server.domain.tax.service.TaxPolicyCache;
 import com.segwanbiseo.server.domain.trip.entity.Trip;
 import com.segwanbiseo.server.domain.trip.entity.TripTraveler;
 import jakarta.persistence.EntityManager;
@@ -78,6 +80,9 @@ class TaxApiTest {
     private PolicyReader policyReader;
 
     @Autowired
+    private TaxPolicyCache policyCache;
+
+    @Autowired
     private JurisdictionCoverageRepository coverageRepository;
 
     @Autowired
@@ -90,6 +95,8 @@ class TaxApiTest {
     @BeforeEach
     void setUp() {
         seedReader.readAll().forEach(seedRegistrar::register);
+        // 테스트는 커밋하지 않고 되돌리므로 커밋 후 비우는 이벤트가 오지 않는다. 앞 테스트에서 채운 정책 캐시를 직접 비운다
+        policyCache.evict(new PolicyChangedEvent());
         saveRate("USD", "1337.88", LocalDate.of(2026, 12, 27));
         saveRate("JPY", "10", LocalDate.of(2026, 12, 27));
         me = saveMember("me@test.com", "KR");
