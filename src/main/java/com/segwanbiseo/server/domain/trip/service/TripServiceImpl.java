@@ -25,7 +25,9 @@ import java.time.LocalDate;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -74,8 +76,13 @@ public class TripServiceImpl implements TripService {
                 .findAllByMemberIdAndDeletedAtIsNullAndReturnDateLessThan(memberId, today, pageRequest);
         };
 
+        // 페이지에 담긴 여행들의 방문 국가를 한 번에 가져와 여행별로 나눈다
+        Map<Long, List<TripCountry>> countriesByTrip = trips.isEmpty() ? Map.of()
+            : tripCountryRepository.findAllByTripIdInOrderByIdAsc(trips.map(Trip::getId).toList()).stream()
+                .collect(Collectors.groupingBy(country -> country.getTrip().getId()));
+
         return PageResponse.of(trips, trip -> tripMapper.toTripSummaryResponse(
-            trip, tripCountryRepository.findAllByTripIdOrderByIdAsc(trip.getId()), today));
+            trip, countriesByTrip.getOrDefault(trip.getId(), List.of()), today));
     }
 
     @Override
