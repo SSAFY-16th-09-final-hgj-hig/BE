@@ -2,6 +2,7 @@ package com.segwanbiseo.server.domain.member.controller;
 
 import com.segwanbiseo.server.domain.member.dto.request.MemberUpdateRequest;
 import com.segwanbiseo.server.domain.member.dto.request.PasswordChangeRequest;
+import com.segwanbiseo.server.domain.member.dto.request.WithdrawalRequest;
 import com.segwanbiseo.server.domain.member.dto.response.MemberResponse;
 import com.segwanbiseo.server.domain.member.service.MemberService;
 import com.segwanbiseo.server.global.common.response.ApiResponse;
@@ -17,11 +18,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "회원 API", description = "내 정보 조회, 수정, 비밀번호 변경")
+@Tag(name = "회원 API", description = "내 정보 조회, 수정, 비밀번호 변경, 탈퇴")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/users")
@@ -58,6 +60,20 @@ public class MemberController {
         PasswordChangeRequest request
     ) {
         memberService.changePassword(authMember.memberId(), request);
+
+        return withExpiredCookies();
+    }
+
+    @Operation(summary = "회원 탈퇴 API", description = "이메일 가입 회원은 비밀번호, 소셜 회원은 확인 문구로 확인, 30일 안에 철회 가능")
+    @PostMapping("/me/withdrawal")
+    public ResponseEntity<ApiResponse<Void>> withdraw(
+        @AuthenticationPrincipal AuthMember authMember,
+        @Parameter(description = "회원 탈퇴 요청 JSON")
+        @Valid
+        @RequestBody
+        WithdrawalRequest request
+    ) {
+        memberService.withdraw(authMember.memberId(), request);
 
         return withExpiredCookies();
     }

@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "인증 API", description = "이메일 중복 확인, 회원가입, 로그인")
+@Tag(name = "인증 API", description = "이메일 중복 확인, 회원가입, 로그인, 탈퇴 철회")
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/v1/auth")
@@ -67,6 +67,17 @@ public class AuthController {
         LoginRequest request
     ) {
         return withTokenCookies(authService.login(request));
+    }
+
+    @Operation(summary = "탈퇴 철회 API", description = "이메일, 비밀번호를 확인하고 30일 안이면 계정을 복구한 뒤 바로 로그인 처리")
+    @PostMapping("/withdrawal/cancel")
+    public ResponseEntity<ApiResponse<Void>> cancelWithdrawal(
+        @Parameter(description = "탈퇴 철회 요청 JSON")
+        @Valid
+        @RequestBody
+        LoginRequest request
+    ) {
+        return withTokenCookies(authService.cancelWithdrawal(request));
     }
 
     @Operation(summary = "토큰 재발급 API", description = "Refresh Token 쿠키를 확인하고 두 토큰을 새 쿠키로 교체, 사용한 Refresh Token은 폐기")

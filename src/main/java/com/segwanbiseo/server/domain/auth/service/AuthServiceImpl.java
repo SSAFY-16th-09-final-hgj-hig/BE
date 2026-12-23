@@ -14,6 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -83,22 +84,19 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional  // Refresh Token 저장
     public AuthTokens login(LoginRequest request) {
-        Member member = memberRepository.findByEmail(normalizeEmail(request.email()))
-            .filter(found -> found.getPasswordHash() != null)  // 소셜 계정은 비밀번호 없음
-            .orElse(null);
-
-        String hash = (member != null) ? member.getPasswordHash() : dummyPasswordHash;  // 회원이 없어도 BCrypt를 한 번 실행 -> 응답 시간으로 가입 여부를 알아낼 수 없게 방어
-        boolean matched = passwordEncoder.matches(request.password(), hash);
-
-        if (member == null || !matched) {  // 없는 이메일과 틀린 비밀번호 구분 안함
-            throw new GeneralException(AuthErrorCode.INVALID_CREDENTIALS);
-        }
+        Member member = findByCredentials(request);
 
         if (member.isWithdrawn()) {  // 비밀번호가 맞은 사람에게만 탈퇴 상태 전달
             throw new GeneralException(AuthErrorCode.WITHDRAWN_MEMBER);
         }
 
         return issueTokens(member);
+    }
+
+    @Override
+    @Transactional  // 회원 상태 복구, Refresh Token 저장
+    public AuthTokens cancelWithdrawal(LoginRequest request) {
+        return restore(findByCredentials(request));
     }
 
     @Override
@@ -120,6 +118,15 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Transactional  // 회원 상태 복구, Refresh Token 저장
+    public AuthTokens cancelWithdrawalWithKakao(String providerUserId) {
+        Member member = memberRepository.findByAuthProviderAndProviderUserId(AuthProvider.KAKAO, providerUserId)
+            .orElseThrow(() -> new GeneralException(AuthErrorCode.NOT_WITHDRAWN_MEMBER));  // 철회에서는 자동 가입하지 않음
+
+        return restore(member);
+    }
+
+    @Override
     @Transactional(noRollbackFor = GeneralException.class)  // 재사용 탐지(탈취 공격)로 폐기한 내용 롤백 방지
     public AuthTokens reissue(String refreshToken) {
         Member member = refreshTokenService.consume(refreshToken);
@@ -135,6 +142,35 @@ public class AuthServiceImpl implements AuthService {
     @Transactional  // Refresh Token 폐기
     public void logout(String refreshToken) {
         refreshTokenService.revoke(refreshToken);
+    }
+
+    private Member findByCredentials(LoginRequest request) {  // 로그인, 탈퇴 철회에서 같은 방식으로 본인 확인
+        Member member = memberRepository.findByEmail(normalizeEmail(request.email()))
+            .filter(found -> found.getPasswordHash() != null)  // 소셜 계정은 비밀번호 없음
+            .orElse(null);
+
+        String hash = (member != null) ? member.getPasswordHash() : dummyPasswordHash;  // 회원이 없어도 BCrypt를 한 번 실행 -> 응답 시간으로 가입 여부를 알아낼 수 없게 방어
+        boolean matched = passwordEncoder.matches(request.password(), hash);
+
+        if (member == null || !matched) {  // 없는 이메일과 틀린 비밀번호 구분 안함
+            throw new GeneralException(AuthErrorCode.INVALID_CREDENTIALS);
+        }
+
+        return member;
+    }
+
+    private AuthTokens restore(Member member) {
+        if (!member.isWithdrawn()) {
+            throw new GeneralException(AuthErrorCode.NOT_WITHDRAWN_MEMBER);
+        }
+
+        if (!member.isWithdrawalCancelable(LocalDateTime.now())) {
+            throw new GeneralException(AuthErrorCode.WITHDRAWAL_CANCEL_EXPIRED);
+        }
+
+        member.cancelWithdrawal();
+
+        return issueTokens(member);  // 본인 확인을 마쳤으므로 바로 로그인 처리
     }
 
     private AuthTokens issueTokens(Member member) {

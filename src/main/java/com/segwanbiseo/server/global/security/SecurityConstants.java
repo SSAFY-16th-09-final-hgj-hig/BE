@@ -10,6 +10,7 @@ public final class SecurityConstants {
         "/actuator/health",
         "/api/v1/auth/email-availability",
         "/api/v1/auth/kakao/login",
+        "/api/v1/auth/kakao/withdrawal/cancel",
         "/api/v1/auth/kakao/callback"  // state 쿠키로 요청한 브라우저인지 검증
     );
 
@@ -18,7 +19,8 @@ public final class SecurityConstants {
         "/api/v1/auth/signup",
         "/api/v1/auth/login",
         "/api/v1/auth/reissue",  // Access Token이 만료된 상태에서 호출
-        "/api/v1/auth/logout"  // Access Token이 만료되어도 로그아웃 가능
+        "/api/v1/auth/logout",  // Access Token이 만료되어도 로그아웃 가능
+        "/api/v1/auth/withdrawal/cancel"  // 탈퇴 회원은 로그인할 수 없으므로 이메일, 비밀번호로 확인
     );
 
     // Swagger 문서 (운영 노출 여부는 SWAGGER_ENABLED로 제어)

@@ -1,5 +1,6 @@
 package com.segwanbiseo.server.global.security;
 
+import com.segwanbiseo.server.domain.member.repository.MemberRepository;
 import com.segwanbiseo.server.global.security.cors.CorsProperties;
 import com.segwanbiseo.server.global.security.handler.CustomAccessDeniedHandler;
 import com.segwanbiseo.server.global.security.handler.CustomAuthenticationEntryPoint;
@@ -36,6 +37,7 @@ public class SecurityConfig {
     private final CustomAuthenticationEntryPoint authenticationEntryPoint;
     private final CustomAccessDeniedHandler accessDeniedHandler;
     private final JwtProvider jwtProvider;
+    private final MemberRepository memberRepository;
     private final CorsProperties corsProperties;
 
     @Bean
@@ -57,7 +59,7 @@ public class SecurityConfig {
                 .requestMatchers(SWAGGER_PATHS.toArray(String[]::new)).permitAll()
                 .requestMatchers(ADMIN_PATHS).hasRole("ADMIN")
                 .anyRequest().authenticated())  // 위 경로 제외 나머지는 모두 인증 필요
-            .addFilterBefore(new JwtAuthenticationFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class);  // 인가 검사 전에 토큰으로 인증 상태 만들기
+            .addFilterBefore(new JwtAuthenticationFilter(jwtProvider, memberRepository), UsernamePasswordAuthenticationFilter.class);  // 인가 검사 전에 토큰으로 인증 상태 만들기
 
         return http.build();
     }
