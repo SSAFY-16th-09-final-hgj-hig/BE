@@ -309,7 +309,7 @@ class TaxApiTest {
 
     @Test
     void 입국일에_시행_중인_정책이_없으면_계산하지_않는다() throws Exception {
-        trip = saveTrip(me, LocalDate.of(2027, 1, 1));
+        trip = saveTrip(me, LocalDate.of(2027, 7, 1));
 
         call("tax-estimate")
             .andExpect(jsonPath("$.result.basis.status").value("POLICY_NOT_AVAILABLE"))
