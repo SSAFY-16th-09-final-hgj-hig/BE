@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.segwanbiseo.server.domain.item.entity.ItemCategory;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.CalculationRequest;
 import com.segwanbiseo.server.domain.tax.calculator.dto.input.TaxableItem;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AdjustmentStage;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AdjustmentType;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AggregationScope;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceLimit;
@@ -22,8 +23,10 @@ import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RoundingRule;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxAdjustment;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxStep;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxStepType;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxTier;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxationMode;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TierScope;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
@@ -174,6 +177,33 @@ class PolicyValidatorTest {
 
         assertThatThrownBy(() -> validate(policy, List.of()))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("없는 세금 항목");
+    }
+
+    @Test
+    void 다음_세금_계산_전에는_특정_항목의_감면만_적용할_수_있다() {
+        List<TaxStep> steps = List.of(TaxStep.rate("CUSTOMS", 10, ItemSelector.all(), new BigDecimal("0.10")));
+        TaxAdjustment surcharge = new TaxAdjustment("PENALTY", 10, Set.of(DeclarationScenario.UNDECLARED),
+            AdjustmentType.SURCHARGE, List.of("CUSTOMS"), new BigDecimal("0.40"), null, null);
+        TaxAdjustment totalReduction = new TaxAdjustment("REDUCTION", 10, Set.of(DeclarationScenario.SELF_REPORTED),
+            AdjustmentType.REDUCTION, List.of(TaxAdjustment.TOTAL), new BigDecimal("0.30"), null, null);
+
+        for (TaxAdjustment adjustment : List.of(surcharge, totalReduction)) {
+            PolicySnapshot policy = policy(List.of(), steps,
+                List.of(adjustment.withStage(AdjustmentStage.BEFORE_NEXT_TAXES)));
+
+            assertThatThrownBy(() -> validate(policy, List.of()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("다음 세금 계산 전");
+        }
+    }
+
+    @Test
+    void 물품별_구간_세율은_과세_대상_금액만_기준으로_쓸_수_있다() {
+        TaxStep customs = TaxStep.rate("CUSTOMS", 10, ItemSelector.all(), new BigDecimal("0.10"));
+        TaxStep tiered = new TaxStep("LUXURY", 20, ItemSelector.all(), TaxStepType.TIERED, List.of("CUSTOMS"), null,
+            List.of(new TaxTier(null, new BigDecimal("0.45"))), TierScope.UNIT, null, null, null);
+
+        assertThatThrownBy(() -> validate(policy(List.of(), List.of(customs, tiered), List.of()), List.of()))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("BASE");
     }
 
     @Nested

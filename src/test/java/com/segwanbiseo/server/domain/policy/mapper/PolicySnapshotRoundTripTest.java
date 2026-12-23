@@ -15,6 +15,7 @@ import com.segwanbiseo.server.domain.policy.repository.JurisdictionCountryReposi
 import com.segwanbiseo.server.domain.policy.service.PolicyReader;
 import com.segwanbiseo.server.domain.policy.service.PolicyVersionService;
 import com.segwanbiseo.server.domain.tax.calculator.Fixtures;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AdjustmentStage;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AdjustmentType;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AggregationScope;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceLimit;
@@ -28,6 +29,7 @@ import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Disposition;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.ItemSelector;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.PolicySnapshot;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RoundingRule;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RoundingUnit;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RuleCondition;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxAdjustment;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxStep;
@@ -83,6 +85,7 @@ class PolicySnapshotRoundTripTest {
             .taxCurrency(source.taxCurrency())
             .roundingScale(source.rounding().scale())
             .roundingMode(source.rounding().mode())
+            .roundingUnit(source.rounding().unit())
             .build());
         source.memberCountries().forEach(country -> countryRepository.save(
             JurisdictionCountry.builder().jurisdiction(jurisdiction).countryCode(country).build()));
@@ -122,7 +125,7 @@ class PolicySnapshotRoundTripTest {
         assertSameSnapshot(roundTrip(source), source);
     }
 
-    // 여러 국가 관할, 목록·소수 조건, 도수 선택자, 구간 세율(끝 구간 무제한), 최저한 면제
+    // 여러 국가 관할, 목록·소수 조건, 도수 선택자, 구간 세율(누적·물품별), 항목별 절사, 다음 세금 전 감면, 최저한 면제
     @Test
     void 여러_국가_관할과_경계값이_있는_정책도_그대로_복원된다() {
         AllowanceRule liquor = new AllowanceRule("EU_SPIRITS", 10,
@@ -140,12 +143,17 @@ class PolicySnapshotRoundTripTest {
             TaxationMode.EXCESS_ONLY, Disposition.TAXABLE, Disposition.TAXABLE, List.of());
         TaxStep tiered = TaxStep.tiered("FLAT", 10, ItemSelector.all(),
             List.of(new TaxTier(valueOf(1000), new BigDecimal("0.025")), new TaxTier(null, new BigDecimal("0.1"))));
+        TaxStep luxury = TaxStep.tieredPerUnit("LUXURY", 20, ItemSelector.of(ItemCategory.GENERAL),
+            List.of(new TaxTier(valueOf(500), BigDecimal.ZERO), new TaxTier(null, new BigDecimal("0.2"))));
+        TaxAdjustment staged = new TaxAdjustment("EARLY", 5, Set.of(DeclarationScenario.SELF_REPORTED),
+            AdjustmentType.REDUCTION, List.of("FLAT"), new BigDecimal("0.3"), valueOf(100), null)
+            .withStage(AdjustmentStage.BEFORE_NEXT_TAXES);
         TaxAdjustment waive = new TaxAdjustment("DE_MINIMIS", 10,
             Set.of(DeclarationScenario.SELF_REPORTED, DeclarationScenario.UNDECLARED), AdjustmentType.WAIVE_BELOW,
             List.of(TaxAdjustment.TOTAL), null, null, new BigDecimal("1.50"));
         PolicySnapshot source = new PolicySnapshot("EU", Set.of("FR", "DE", "IT"), "EUR", "EUR",
-            new RoundingRule(2, RoundingMode.HALF_UP), DeductionOrder.INPUT_ORDER, List.of(liquor, general),
-            List.of(tiered), List.of(waive));
+            new RoundingRule(2, RoundingMode.HALF_UP, RoundingUnit.COMPONENT), DeductionOrder.INPUT_ORDER, List.of(liquor, general),
+            List.of(tiered, luxury), List.of(staged, waive));
 
         assertSameSnapshot(roundTrip(source), source);
     }
