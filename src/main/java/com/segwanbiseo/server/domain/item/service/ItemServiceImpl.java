@@ -60,7 +60,7 @@ public class ItemServiceImpl implements ItemService {
     public ItemIdResponse createItem(Long memberId, Long tripId, ItemRequest request) {
         validateItem(request);
         Trip trip = tripReader.getMyTrip(memberId, tripId);
-        Recipient recipient = resolveRecipient(trip.getMember(), request.recipientId());
+        Recipient recipient = resolveRecipient(trip.getMember(), request);
 
         PurchaseItem item = purchaseItemRepository.save(itemMapper.toPurchaseItem(trip, recipient, request));
 
@@ -78,7 +78,7 @@ public class ItemServiceImpl implements ItemService {
         PurchaseItem item = findMyItem(memberId, itemId);
         validateItem(request);
         // PUT 전체 교체이므로 수취자를 생략하면 본인으로 바뀐다
-        Recipient recipient = resolveRecipient(item.getTrip().getMember(), request.recipientId());
+        Recipient recipient = resolveRecipient(item.getTrip().getMember(), request);
 
         item.update(recipient, request.itemName().strip(), request.category(), request.currency(),
             request.unitPrice(), request.quantityOrDefault(), request.volumeMl(),
@@ -99,16 +99,22 @@ public class ItemServiceImpl implements ItemService {
     }
 
     /**
-     * 수취자를 지정하지 않으면 본인 수취자, 지정하면 내 수취자인지 검증한다.
+     * 이름을 직접 입력하면 그 이름의 수취자(없으면 추가), id 를 지정하면 내 수취자인지 검증, 둘 다 없으면 본인 수취자.
      */
-    private Recipient resolveRecipient(Member member, Long recipientId) {
-        if (recipientId == null) {
+    private Recipient resolveRecipient(Member member, ItemRequest request) {
+        if (request.hasRecipientName()) {
+            return recipientReader.getOrCreateByName(member, request.recipientName());
+        }
+        if (request.recipientId() == null) {
             return recipientReader.getOrCreateSelf(member);
         }
-        return recipientReader.getMyRecipient(member.getId(), recipientId);
+        return recipientReader.getMyRecipient(member.getId(), request.recipientId());
     }
 
     private void validateItem(ItemRequest request) {
+        if (request.recipientId() != null && request.hasRecipientName()) {
+            throw new GeneralException(ItemErrorCode.RECIPIENT_AMBIGUOUS);
+        }
         if (!ISO_CURRENCY_CODES.contains(request.currency())) {
             throw new GeneralException(ItemErrorCode.UNSUPPORTED_CURRENCY);
         }
