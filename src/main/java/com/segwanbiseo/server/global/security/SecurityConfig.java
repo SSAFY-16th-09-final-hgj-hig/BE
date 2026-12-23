@@ -55,6 +55,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, PUBLIC_GET_PATHS.toArray(String[]::new)).permitAll()
                 .requestMatchers(HttpMethod.POST, PUBLIC_POST_PATHS.toArray(String[]::new)).permitAll()
                 .requestMatchers(SWAGGER_PATHS.toArray(String[]::new)).permitAll()
+                .requestMatchers(ADMIN_PATHS).hasRole("ADMIN")
                 .anyRequest().authenticated())  // 위 경로 제외 나머지는 모두 인증 필요
             .addFilterBefore(new JwtAuthenticationFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class);  // 인가 검사 전에 토큰으로 인증 상태 만들기
 
