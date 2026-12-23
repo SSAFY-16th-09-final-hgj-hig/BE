@@ -137,7 +137,8 @@ class PolicySnapshotRoundTripTest {
             List.of(RuleCondition.of(ConditionType.TRANSPORT_MODE_IN, Set.of("AIR", "SEA")),
                 RuleCondition.of(ConditionType.NON_RESIDENT),
                 new RuleCondition(ConditionType.MIN_STAY_HOURS, new BigDecimal("24.5"), null),
-                RuleCondition.of(ConditionType.DEPARTURE_COUNTRY_NOT_IN, Set.of("CH", "NO"))));
+                RuleCondition.of(ConditionType.DEPARTURE_COUNTRY_NOT_IN, Set.of("CH", "NO")),
+                RuleCondition.of(ConditionType.MIN_YEAR_AGE, 19)), "SPIRIT_KIND");
         AllowanceRule general = new AllowanceRule("EU_GENERAL", 20, ItemSelector.all(),
             List.of(AllowanceLimit.of(AllowanceUnit.AMOUNT, valueOf(430))), AggregationScope.ALL, Comparison.LTE,
             TaxationMode.EXCESS_ONLY, Disposition.TAXABLE, Disposition.TAXABLE, List.of());
@@ -149,10 +150,11 @@ class PolicySnapshotRoundTripTest {
             AdjustmentType.REDUCTION, List.of("FLAT"), new BigDecimal("0.3"), valueOf(100), null)
             .withStage(AdjustmentStage.BEFORE_NEXT_TAXES);
         TaxAdjustment waive = new TaxAdjustment("DE_MINIMIS", 10,
-            Set.of(DeclarationScenario.SELF_REPORTED, DeclarationScenario.UNDECLARED), AdjustmentType.WAIVE_BELOW,
+            Set.of(DeclarationScenario.values()), AdjustmentType.WAIVE_BELOW,
             List.of(TaxAdjustment.TOTAL), null, null, new BigDecimal("1.50"));
         PolicySnapshot source = new PolicySnapshot("EU", Set.of("FR", "DE", "IT"), "EUR", "EUR",
-            new RoundingRule(2, RoundingMode.HALF_UP, RoundingUnit.COMPONENT), DeductionOrder.INPUT_ORDER, List.of(liquor, general),
+            new RoundingRule(2, RoundingMode.HALF_UP, RoundingUnit.COMPONENT), DeductionOrder.DOMESTIC_THEN_HIGHEST_RATE,
+            List.of(liquor, general),
             List.of(tiered, luxury), List.of(staged, waive));
 
         assertSameSnapshot(roundTrip(source), source);

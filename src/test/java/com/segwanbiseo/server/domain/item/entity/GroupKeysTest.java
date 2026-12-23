@@ -31,4 +31,12 @@ class GroupKeysTest {
         assertThat(ItemSubcategory.WINE.belongsTo(ItemCategory.GENERAL)).isFalse();
         assertThat(ItemSubcategory.HEATED.belongsTo(ItemCategory.TOBACCO)).isTrue();
     }
+
+    @Test
+    void 세부_분류의_계보는_자신부터_상위_분류까지다() {
+        assertThat(ItemSubcategory.lineage("WHISKY")).containsExactly("WHISKY", "SPIRIT");
+        assertThat(ItemSubcategory.lineage("WINE")).containsExactly("WINE");
+        assertThat(ItemSubcategory.lineage("UNKNOWN")).containsExactly("UNKNOWN");
+        assertThat(ItemSubcategory.lineage(null)).isEmpty();
+    }
 }

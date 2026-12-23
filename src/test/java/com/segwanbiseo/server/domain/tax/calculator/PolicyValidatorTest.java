@@ -206,6 +206,21 @@ class PolicyValidatorTest {
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("BASE");
     }
 
+    @Test
+    void 하나만_쓰는_규칙은_적용_순서가_같아야_하고_전체_과세를_쓸_수_없다() {
+        AllowanceRule first = general(TaxationMode.ITEM_SELECTION, AllowanceLimit.of(AllowanceUnit.PIECE, valueOf(200)))
+            .withExclusiveGroup("TOBACCO");
+        AllowanceRule later = new AllowanceRule("LATER", 20, first.selector(), first.limits(), first.scope(),
+            first.comparison(), first.mode(), first.onExcess(), first.onIneligible(), List.of(), "TOBACCO");
+        AllowanceRule allFull = general(TaxationMode.ALL_FULL, AllowanceLimit.of(AllowanceUnit.PIECE, valueOf(200)))
+            .withExclusiveGroup("TOBACCO");
+
+        assertThatThrownBy(() -> validate(policy(List.of(first, later), List.of(), List.of()), List.of()))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("적용 순서가 같아야");
+        assertThatThrownBy(() -> validate(policy(List.of(allFull), List.of(), List.of()), List.of()))
+            .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("ALL_FULL");
+    }
+
     @Nested
     @DisplayName("품목 입력")
     class Items {

@@ -78,28 +78,32 @@ class TravelerConditionCalculationTest {
     }
 
     private static TravelerConditions age(Integer years) {
-        return new TravelerConditions(years, null, null, null, null, null, null, null);
+        return new TravelerConditions(years, years, null, null, null, null, null, null, null);
+    }
+
+    private static TravelerConditions yearAge(int ageYears, int yearAge) {
+        return new TravelerConditions(ageYears, yearAge, null, null, null, null, null, null, null);
     }
 
     private static TravelerConditions residence(String country) {
-        return new TravelerConditions(null, country, null, null, null, null, null, null);
+        return new TravelerConditions(null, null, country, null, null, null, null, null, null);
     }
 
     private static TravelerConditions stay(String minHours, String maxHours) {
-        return new TravelerConditions(null, null, null, null, minHours == null ? null : new BigDecimal(minHours),
+        return new TravelerConditions(null, null, null, null, null, minHours == null ? null : new BigDecimal(minHours),
             maxHours == null ? null : new BigDecimal(maxHours), null, null);
     }
 
     private static TravelerConditions transport(TransportMode mode) {
-        return new TravelerConditions(null, null, null, null, null, null, mode, null);
+        return new TravelerConditions(null, null, null, null, null, null, null, mode, null);
     }
 
     private static TravelerConditions departure(String country) {
-        return new TravelerConditions(null, null, null, country, null, null, null, null);
+        return new TravelerConditions(null, null, null, null, country, null, null, null, null);
     }
 
     private static TravelerConditions daysSinceLastExemption(Integer days) {
-        return new TravelerConditions(null, null, null, null, null, null, null, days);
+        return new TravelerConditions(null, null, null, null, null, null, null, null, days);
     }
 
     private static RuleEvaluation rule(CalculationResult result, String code) {
@@ -210,6 +214,16 @@ class TravelerConditionCalculationTest {
 
             assertThat(status(policy, age(12))).isEqualTo(RuleStatus.WITHIN);
             assertThat(status(policy, age(13))).isEqualTo(RuleStatus.INELIGIBLE);
+        }
+
+        @Test
+        void 연_나이_조건은_생일이_지나지_않아도_만족한다() {
+            PolicySnapshot policy = allItems(RuleCondition.of(ConditionType.MIN_YEAR_AGE, 19));
+
+            assertThat(status(policy, yearAge(18, 19))).isEqualTo(RuleStatus.WITHIN);
+            assertThat(status(policy, yearAge(17, 18))).isEqualTo(RuleStatus.INELIGIBLE);
+            assertThat(rule(calculate(policy, null, general()), CONDITIONAL).missingInputs())
+                .containsExactly("yearAge");
         }
     }
 
@@ -327,7 +341,7 @@ class TravelerConditionCalculationTest {
         @DisplayName("하나라도 미충족이 확실하면 다른 조건을 몰라도 INELIGIBLE 이다")
         void anyFalse() {
             CalculationResult result = calculate(policy,
-                new TravelerConditions(null, "US", null, null, null, null, null, null), general());
+                new TravelerConditions(null, null, "US", null, null, null, null, null, null), general());
 
             assertThat(rule(result, CONDITIONAL).status()).isEqualTo(RuleStatus.INELIGIBLE);
             assertThat(assessed(result, 2).taxableValue()).isEqualByComparingTo("700000");
@@ -347,7 +361,7 @@ class TravelerConditionCalculationTest {
         @DisplayName("모두 만족하면 규칙을 적용한다")
         void allSatisfied() {
             CalculationResult result = calculate(policy,
-                new TravelerConditions(30, "KR", null, null, null, null, null, null), general());
+                new TravelerConditions(30, 30, "KR", null, null, null, null, null, null), general());
 
             assertThat(rule(result, CONDITIONAL).status()).isEqualTo(RuleStatus.EXCEEDED);
             assertThat(assessed(result, 2).taxableValue()).isEqualByComparingTo("140000");
