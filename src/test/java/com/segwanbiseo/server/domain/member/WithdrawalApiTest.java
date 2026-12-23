@@ -26,6 +26,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -184,6 +186,16 @@ public class WithdrawalApiTest {
             .andExpect(redirectedUrl(FE_URL))
             .andExpect(cookie().httpOnly("access_token", true));
         assertThat(isWithdrawn(kakao)).isFalse();
+    }
+
+    @Test
+    void 카카오_철회만_로그인_화면을_다시_거치게_한다() throws Exception {
+        mockMvc.perform(get("/api/v1/auth/kakao/withdrawal/cancel"))
+            .andExpect(status().isFound())
+            .andExpect(header().string("Location", containsString("prompt=login")));
+        mockMvc.perform(get("/api/v1/auth/kakao/login"))
+            .andExpect(status().isFound())
+            .andExpect(header().string("Location", not(containsString("prompt="))));
     }
 
     @Test
