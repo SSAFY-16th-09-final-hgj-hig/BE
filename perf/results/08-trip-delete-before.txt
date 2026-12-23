@@ -1,0 +1,42 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{name:trip-delete}
+    ✓ 'p(95)<5000' p(95)=154.17ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+    http_reqs{name:trip-delete}
+    ✓ 'count>=0' count=450
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 450     284.065085/s
+    checks_succeeded...: 100.00% 450 out of 450
+    checks_failed......: 0.00%   0 out of 450
+
+    ✓ trip-delete 200
+
+    HTTP
+    http_req_duration..............: avg=134.64ms p(50)=117.83ms p(95)=435.25ms p(99)=487.3ms  max=571.42ms
+      { expected_response:true }...: avg=134.64ms p(50)=117.83ms p(95)=435.25ms p(99)=487.3ms  max=571.42ms
+      { name:trip-delete }.........: avg=111.5ms  p(50)=117.56ms p(95)=154.17ms p(99)=187.27ms max=198.11ms
+    http_req_failed................: 0.00%  0 out of 550
+    http_reqs......................: 550    347.190659/s
+      { name:trip-delete }.........: 450    284.065085/s
+
+    EXECUTION
+    iteration_duration.............: avg=164.76ms p(50)=120.07ms p(95)=613.76ms p(99)=703.81ms max=883.29ms
+    iterations.....................: 450    284.065085/s
+    vus............................: 50     min=50       max=50
+    vus_max........................: 50     min=50       max=50
+
+    NETWORK
+    data_received..................: 399 kB 252 kB/s
+    data_sent......................: 156 kB 98 kB/s
+
+
+

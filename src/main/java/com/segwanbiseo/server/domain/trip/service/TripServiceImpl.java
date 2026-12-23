@@ -1,10 +1,8 @@
 package com.segwanbiseo.server.domain.trip.service;
 
-import com.segwanbiseo.server.domain.item.entity.PurchaseItem;
 import com.segwanbiseo.server.domain.item.repository.PurchaseItemRepository;
 import com.segwanbiseo.server.domain.member.entity.Member;
 import com.segwanbiseo.server.domain.member.repository.MemberRepository;
-import com.segwanbiseo.server.domain.receipt.entity.Receipt;
 import com.segwanbiseo.server.domain.receipt.repository.ReceiptRepository;
 import com.segwanbiseo.server.domain.trip.dto.request.TripCreateRequest;
 import com.segwanbiseo.server.domain.trip.dto.request.TripStatusFilter;
@@ -22,6 +20,7 @@ import com.segwanbiseo.server.global.common.response.PageResponse;
 import com.segwanbiseo.server.global.exception.ErrorCode;
 import com.segwanbiseo.server.global.exception.GeneralException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -113,11 +112,10 @@ public class TripServiceImpl implements TripService {
     public void deleteTrip(Long memberId, Long tripId) {
         Trip trip = tripReader.getMyTrip(memberId, tripId);
         trip.delete();
-        // 하위 구매 품목과 영수증도 함께 soft delete
-        purchaseItemRepository.findAllByTripIdAndDeletedAtIsNull(tripId)
-            .forEach(PurchaseItem::delete);
-        receiptRepository.findAllByTripIdAndDeletedAtIsNullOrderByIdDesc(tripId)
-            .forEach(Receipt::delete);
+        // 하위 구매 품목과 영수증도 함께 soft delete (각각 UPDATE 한 번)
+        LocalDateTime now = LocalDateTime.now();
+        purchaseItemRepository.softDeleteAllByTripId(tripId, now);
+        receiptRepository.softDeleteAllByTripId(tripId, now);
     }
 
     private void validatePeriod(LocalDate departureDate, LocalDate returnDate) {

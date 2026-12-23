@@ -6,7 +6,7 @@
 import json
 import sys
 
-ORDER = ['trips', 'trip', 'items', 'allowance', 'tax-estimate', 'tax-split', 'receipts', 'exchange-rate', 'login']
+ORDER = ['trips', 'trip', 'items', 'allowance', 'tax-estimate', 'tax-split', 'receipts', 'exchange-rate', 'login', 'trip-delete']
 # 묶음 지표: login-mixed.js 의 조회 사용자 요청 전체
 GROUPS = {'조회 전체': 'http_req_duration{scenario:browse}'}
 
@@ -25,7 +25,8 @@ def load(path):
     rps = metrics['http_reqs']['rate']
     failed = metrics['http_req_failed']['value']
     extra = {label: metrics[key]['rate'] for label, key in
-             [('조회', 'http_reqs{scenario:browse}'), ('로그인', 'http_reqs{name:login}')] if key in metrics}
+             [('조회', 'http_reqs{scenario:browse}'), ('로그인', 'http_reqs{name:login}'),
+              ('여행 삭제', 'http_reqs{name:trip-delete}')] if key in metrics}
     return rows, total, rps, failed, extra
 
 
