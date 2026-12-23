@@ -31,4 +31,15 @@ public record PolicySnapshot(
         taxSteps = taxSteps == null ? List.of() : List.copyOf(taxSteps);
         adjustments = adjustments == null ? List.of() : List.copyOf(adjustments);
     }
+
+    /**
+     * 결과를 보여줄 신고 상황. 반복 미신고는 가산을 따로 정한 관할만 포함한다
+     * (정하지 않은 관할에서 가산 없는 금액을 반복 미신고 세액으로 안내하지 않도록).
+     */
+    public List<DeclarationScenario> scenarios() {
+        boolean repeated = adjustments.stream().anyMatch(adjustment -> adjustment.type() == AdjustmentType.SURCHARGE
+            && adjustment.scenarios().contains(DeclarationScenario.REPEATED_UNDECLARED));
+        return repeated ? List.of(DeclarationScenario.values())
+            : List.of(DeclarationScenario.SELF_REPORTED, DeclarationScenario.UNDECLARED);
+    }
 }

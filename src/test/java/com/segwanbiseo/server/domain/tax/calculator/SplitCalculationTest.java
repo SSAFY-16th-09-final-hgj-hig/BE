@@ -153,8 +153,8 @@ class SplitCalculationTest {
             item(2, ItemCategory.GENERAL).recipient(FRIEND).usd("700").build());
 
         assertThat(result.splits()).extracting(ScenarioSplit::scenario)
-            .containsExactly(DeclarationScenario.values());
-        for (DeclarationScenario scenario : DeclarationScenario.values()) {
+            .containsExactly(DeclarationScenario.SELF_REPORTED, DeclarationScenario.UNDECLARED);
+        for (DeclarationScenario scenario : List.of(DeclarationScenario.SELF_REPORTED, DeclarationScenario.UNDECLARED)) {
             assertThat(sum(split(result, scenario))).isEqualByComparingTo(total(result, scenario));
         }
         // 세율이 같으면 입력 순서로 공제 -> 본인 700 전부, 친구 700 중 100 공제, 친구 600 USD 과세

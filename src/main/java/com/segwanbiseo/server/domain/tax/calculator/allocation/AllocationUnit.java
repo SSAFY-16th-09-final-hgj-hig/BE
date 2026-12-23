@@ -23,6 +23,8 @@ public final class AllocationUnit {
     private BigDecimal exempt = BigDecimal.ZERO;
     private BigDecimal taxable = BigDecimal.ZERO;
     private BigDecimal standaloneTax = BigDecimal.ZERO;
+    private List<RateSlice> rateSlices = List.of();
+    private boolean deductFirst;
 
     public AllocationUnit(int lineIndex, int unitIndex, TaxableItem item) {
         this.lineIndex = lineIndex;
@@ -91,6 +93,18 @@ public final class AllocationUnit {
     }
 
     /**
+     * 물품 1개 안에서 세율이 달라지는 조각 (위 구간부터). 세율이 하나면 물품 전체가 조각 하나다.
+     */
+    public List<RateSlice> rateSlices() {
+        return rateSlices.isEmpty()
+            ? List.of(new RateSlice(BigDecimal.ZERO, BigDecimal.ONE, effectiveRate())) : rateSlices;
+    }
+
+    public void assignRateSlices(List<RateSlice> slices) {
+        this.rateSlices = List.copyOf(slices);
+    }
+
+    /**
      * 실효 세율 = 혼자 과세될 때의 세금 / 금액. 같은 공제 금액으로 줄일 수 있는 세금의 크기다.
      */
     public BigDecimal effectiveRate() {
@@ -132,6 +146,35 @@ public final class AllocationUnit {
         exempt = BigDecimal.ZERO;
         taxable = BigDecimal.ONE;
         exemptedByRules.clear();
+    }
+
+    /**
+     * 세율과 관계없이 먼저 공제하는 물품인지
+     */
+    public boolean deductFirst() {
+        return deductFirst;
+    }
+
+    public void assignDeductFirst(boolean value) {
+        this.deductFirst = value;
+    }
+
+    /**
+     * 규칙을 시험 적용한 뒤 되돌리기 위한 현재 몫
+     */
+    public Shares shares() {
+        return new Shares(pool, exempt, taxable, List.copyOf(exemptedByRules));
+    }
+
+    public void restore(Shares shares) {
+        this.pool = shares.pool();
+        this.exempt = shares.exempt();
+        this.taxable = shares.taxable();
+        this.exemptedByRules.clear();
+        this.exemptedByRules.addAll(shares.exemptedByRules());
+    }
+
+    public record Shares(BigDecimal pool, BigDecimal exempt, BigDecimal taxable, List<String> exemptedByRules) {
     }
 
     /**

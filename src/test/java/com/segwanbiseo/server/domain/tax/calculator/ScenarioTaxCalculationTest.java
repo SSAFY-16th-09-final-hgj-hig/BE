@@ -213,7 +213,7 @@ class ScenarioTaxCalculationTest {
     void noItems() {
         CalculationResult result = calculate(Fixtures.kr());
 
-        assertThat(result.scenarios()).hasSize(DeclarationScenario.values().length);
+        assertThat(result.scenarios()).hasSize(2);
         assertTotals(result, 0, 0);
     }
 }

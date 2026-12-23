@@ -220,8 +220,10 @@ class TripTravelerApiTest {
 
         TravelerConditions conditions = travelerService.getConditions(me.getId(), tokyo.getId());
 
-        // 12/29 생일 전날 입국 -> 아직 18세 (한국 주류 19세 기준 미달)
+        // 12/29 생일 전날 입국 -> 아직 18세 (만 나이)
         assertThat(conditions.ageYears()).isEqualTo(18);
+        // 연 나이는 생일과 무관하게 입국 연도로 계산한다
+        assertThat(conditions.yearAge()).isEqualTo(19);
         assertThat(conditions.residenceCountry()).isEqualTo("KR");
         assertThat(conditions.entryCountry()).isEqualTo("KR");
         assertThat(conditions.departureCountry()).isEqualTo("JP");

@@ -21,6 +21,7 @@ final class TravelerConditionsFactory {
             profile.departedAt(), profile.arrivedAt());
         return new TravelerConditions(
             ageOn(profile.birthDate(), entryDate),
+            yearAgeOn(profile.birthDate(), entryDate),
             profile.effectiveResidenceCountry(),
             profile.entryCountry(),
             profile.departureCountry(),
@@ -42,6 +43,13 @@ final class TravelerConditionsFactory {
      */
     private static Integer ageOn(LocalDate birthDate, LocalDate date) {
         return birthDate == null ? null : Period.between(birthDate, date).getYears();
+    }
+
+    /**
+     * 연 나이 (입국 연도 - 출생 연도). 한국 주류·담배처럼 "19세가 되는 해의 1월 1일"부터 성인으로 보는 규칙에 쓴다.
+     */
+    private static Integer yearAgeOn(LocalDate birthDate, LocalDate date) {
+        return birthDate == null ? null : date.getYear() - birthDate.getYear();
     }
 
     private static Integer daysSince(LocalDate lastExemptionDate, LocalDate date) {

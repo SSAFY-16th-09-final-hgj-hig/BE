@@ -15,6 +15,8 @@ import java.util.List;
  * @param onExcess     면세되지 않은 물품을 넘기는 곳
  * @param onIneligible 조건을 만족하지 못했을 때 해당 물품을 넘기는 곳 (예: 한국 19세 미만 주류 -> TAXABLE)
  * @param conditions   적용 조건 (AND)
+ * @param exclusiveGroup 같은 값을 가진 규칙 중 하나만 면세에 쓴다 (예: 한국 담배는 여러 종류를 사도 한 종류만 면세).
+ *                       여행자에게 가장 유리한 규칙을 고른다. 없으면 null
  */
 public record AllowanceRule(
     String code,
@@ -26,11 +28,23 @@ public record AllowanceRule(
     TaxationMode mode,
     Disposition onExcess,
     Disposition onIneligible,
-    List<RuleCondition> conditions
+    List<RuleCondition> conditions,
+    String exclusiveGroup
 ) {
 
     public AllowanceRule {
         limits = limits == null ? List.of() : List.copyOf(limits);
         conditions = conditions == null ? List.of() : List.copyOf(conditions);
+    }
+
+    public AllowanceRule(String code, int order, ItemSelector selector, List<AllowanceLimit> limits,
+                         AggregationScope scope, Comparison comparison, TaxationMode mode, Disposition onExcess,
+                         Disposition onIneligible, List<RuleCondition> conditions) {
+        this(code, order, selector, limits, scope, comparison, mode, onExcess, onIneligible, conditions, null);
+    }
+
+    public AllowanceRule withExclusiveGroup(String value) {
+        return new AllowanceRule(code, order, selector, limits, scope, comparison, mode, onExcess, onIneligible,
+            conditions, value);
     }
 }

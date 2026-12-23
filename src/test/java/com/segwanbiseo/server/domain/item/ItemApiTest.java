@@ -438,6 +438,21 @@ class ItemApiTest {
     }
 
     @Test
+    void 입국장_면세점에서_산_내국물품을_구분해_등록할_수_있다() throws Exception {
+        Long domesticId = createItem(myTrip, """
+            {"itemName":"홍삼","category":"GENERAL","currency":"USD","unitPrice":100,
+             "purchaseChannel":"ARRIVAL_DUTY_FREE","domesticProduct":true}
+            """);
+        Long defaultId = createItem(myTrip, generalItem("초콜릿"));
+
+        mockMvc.perform(get("/api/v1/items/{itemId}", domesticId).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.purchaseChannel").value("ARRIVAL_DUTY_FREE"))
+            .andExpect(jsonPath("$.result.domesticProduct").value(true));
+        mockMvc.perform(get("/api/v1/items/{itemId}", defaultId).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.domesticProduct").value(false));
+    }
+
+    @Test
     void 그룹_키를_생략하면_정규화한_품목명을_쓰고_지정하면_그_값을_쓴다() throws Exception {
         Long byName = createItem(myTrip, generalItem("  Tokyo   Banana "));
         Long explicit = createItem(myTrip, """

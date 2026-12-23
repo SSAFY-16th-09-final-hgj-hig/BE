@@ -355,7 +355,7 @@ class TaxationModeCalculationTest {
         }
 
         private TravelerConditions traveler(String residence, long minHours, long maxHours) {
-            return new TravelerConditions(30, residence, "US", "JP", valueOf(minHours), valueOf(maxHours), null, null);
+            return new TravelerConditions(30, 30, residence, "US", "JP", valueOf(minHours), valueOf(maxHours), null, null);
         }
 
         @Test

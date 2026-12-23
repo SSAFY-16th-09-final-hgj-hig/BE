@@ -14,6 +14,7 @@ import java.util.List;
  * @param baseRefs      기준 금액 = 참조 항목의 합. {@link #BASE} 는 과세 대상 금액
  * @param rate          RATE 세율
  * @param tiers         TIERED 구간
+ * @param tierScope     TIERED 기준 금액을 모으는 범위 (기본은 여행자 전체 누적)
  * @param amountPerUnit PER_UNIT 단위당 금액 (세금 통화)
  * @param unitBasis     PER_UNIT 측정값 종류
  * @param perQuantity   PER_UNIT 측정 단위 크기 (예: 리터당이면 VOLUME_ML 에 1000)
@@ -26,6 +27,7 @@ public record TaxStep(
     List<String> baseRefs,
     BigDecimal rate,
     List<TaxTier> tiers,
+    TierScope tierScope,
     BigDecimal amountPerUnit,
     MeasureBasis unitBasis,
     BigDecimal perQuantity
@@ -36,22 +38,31 @@ public record TaxStep(
     public TaxStep {
         baseRefs = baseRefs == null || baseRefs.isEmpty() ? List.of(BASE) : List.copyOf(baseRefs);
         tiers = tiers == null ? List.of() : List.copyOf(tiers);
+        tierScope = tierScope == null ? TierScope.TRAVELER : tierScope;
     }
 
     public static TaxStep rate(String component, int order, ItemSelector selector, BigDecimal rate,
                                String... baseRefs) {
         return new TaxStep(component, order, selector, TaxStepType.RATE, List.of(baseRefs), rate,
-            null, null, null, null);
+            null, null, null, null, null);
     }
 
     public static TaxStep tiered(String component, int order, ItemSelector selector, List<TaxTier> tiers) {
-        return new TaxStep(component, order, selector, TaxStepType.TIERED, null, null, tiers, null, null,
-            null);
+        return new TaxStep(component, order, selector, TaxStepType.TIERED, null, null, tiers,
+            TierScope.TRAVELER, null, null, null);
+    }
+
+    /**
+     * 물품 1개마다 처음 구간부터 계산하는 구간 세율
+     */
+    public static TaxStep tieredPerUnit(String component, int order, ItemSelector selector, List<TaxTier> tiers) {
+        return new TaxStep(component, order, selector, TaxStepType.TIERED, null, null, tiers,
+            TierScope.UNIT, null, null, null);
     }
 
     public static TaxStep perUnit(String component, int order, ItemSelector selector,
                                   BigDecimal amountPerUnit, MeasureBasis basis, BigDecimal perQuantity) {
-        return new TaxStep(component, order, selector, TaxStepType.PER_UNIT, null, null, null,
+        return new TaxStep(component, order, selector, TaxStepType.PER_UNIT, null, null, null, null,
             amountPerUnit, basis, perQuantity);
     }
 }

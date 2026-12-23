@@ -53,6 +53,7 @@ public class ItemMapper {
             .effectiveGroupKey(item.getEffectiveGroupKey())
             .taxClass(item.getTaxClass())
             .purchaseChannel(item.getPurchaseChannel())
+            .domesticProduct(item.isDomesticProduct())
             .purchaseDate(item.getPurchaseDate())
             .memo(item.getMemo())
             .build();

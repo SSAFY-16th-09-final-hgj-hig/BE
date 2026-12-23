@@ -20,7 +20,11 @@ public enum TaxClass {
     WATCH("시계"),
     JEWELRY("보석·귀금속"),
     DEER_ANTLER("녹용"),
-    GAMING_DEVICE("오락·도박 기기");
+    GAMING_DEVICE("오락·도박 기기"),
+    SMARTPHONE("스마트폰·무선 주변기기 (무선 이어폰·스마트워치 등)"),
+    COMPUTER("컴퓨터·태블릿"),
+    DIGITAL_CAMERA("디지털카메라 (액션캠 포함)"),
+    PORTABLE_AUDIO("휴대용 음향기기 (MP3·녹음기 등)");
 
     private final String description;
 }

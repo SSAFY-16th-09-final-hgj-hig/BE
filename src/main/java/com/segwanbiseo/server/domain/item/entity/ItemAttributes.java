@@ -11,6 +11,7 @@ import java.math.BigDecimal;
  * @param piecesPerUnit  단위당 개비 수
  * @param groupKey       동일 품목 그룹 키 (직접 지정할 때만)
  * @param taxClass       세율 분류 (일반 품목)
+ * @param domesticProduct 내국물품(국산품) 여부
  */
 public record ItemAttributes(
     ItemSubcategory subcategory,
@@ -18,10 +19,11 @@ public record ItemAttributes(
     BigDecimal massGram,
     Integer piecesPerUnit,
     String groupKey,
-    TaxClass taxClass
+    TaxClass taxClass,
+    boolean domesticProduct
 ) {
 
     public static ItemAttributes none() {
-        return new ItemAttributes(null, null, null, null, null, null);
+        return new ItemAttributes(null, null, null, null, null, null, false);
     }
 }
