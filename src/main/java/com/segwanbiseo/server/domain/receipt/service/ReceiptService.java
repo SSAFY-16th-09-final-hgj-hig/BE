@@ -1,5 +1,6 @@
 package com.segwanbiseo.server.domain.receipt.service;
 
+import com.segwanbiseo.server.domain.receipt.dto.response.ReceiptDetailResponse;
 import com.segwanbiseo.server.domain.receipt.dto.response.ReceiptIdResponse;
 import com.segwanbiseo.server.domain.receipt.dto.response.ReceiptSummaryResponse;
 import org.springframework.web.multipart.MultipartFile;
@@ -11,6 +12,8 @@ public interface ReceiptService {  // 모든 메서드는 로그인 회원 ID를
     ReceiptIdResponse uploadReceipt(Long memberId, Long tripId, MultipartFile image);
 
     List<ReceiptSummaryResponse> getReceipts(Long memberId, Long tripId);
+
+    ReceiptDetailResponse getReceiptDetail(Long memberId, Long receiptId);
 
     ReceiptImage getReceiptImage(Long memberId, Long receiptId);
 

@@ -1,5 +1,6 @@
 package com.segwanbiseo.server.domain.receipt.service;
 
+import com.segwanbiseo.server.domain.receipt.dto.response.ReceiptDetailResponse;
 import com.segwanbiseo.server.domain.receipt.dto.response.ReceiptIdResponse;
 import com.segwanbiseo.server.domain.receipt.dto.response.ReceiptSummaryResponse;
 import com.segwanbiseo.server.domain.receipt.entity.Receipt;
@@ -7,6 +8,7 @@ import com.segwanbiseo.server.domain.receipt.entity.ReceiptStatus;
 import com.segwanbiseo.server.domain.receipt.exception.ReceiptErrorCode;
 import com.segwanbiseo.server.domain.receipt.mapper.ReceiptMapper;
 import com.segwanbiseo.server.domain.receipt.parsing.ReceiptParsingService;
+import com.segwanbiseo.server.domain.receipt.repository.ReceiptDraftItemRepository;
 import com.segwanbiseo.server.domain.receipt.repository.ReceiptRepository;
 import com.segwanbiseo.server.domain.receipt.storage.ReceiptImageStorage;
 import com.segwanbiseo.server.domain.trip.entity.Trip;
@@ -38,6 +40,7 @@ public class ReceiptServiceImpl implements ReceiptService {
     private final TripReader tripReader;
     private final ReceiptMapper receiptMapper;
     private final ReceiptParsingService receiptParsingService;
+    private final ReceiptDraftItemRepository receiptDraftItemRepository;
 
     @Override  // 이미지를 저장하는 동안 DB 연결을 잡고 있지 않도록 @Transactional 제외
     public ReceiptIdResponse uploadReceipt(Long memberId, Long tripId, MultipartFile image) {
@@ -73,13 +76,24 @@ public class ReceiptServiceImpl implements ReceiptService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ReceiptSummaryResponse> getReceipts(Long memberId, Long tripId) {
+    public List<ReceiptSummaryResponse> getReceipts(Long memberId, Long tripId) {  // 한 여행의 영수증 목록
         tripReader.getMyTrip(memberId, tripId);
 
         return receiptRepository.findAllByTripIdAndDeletedAtIsNullOrderByIdDesc(tripId)
             .stream()
             .map(receiptMapper::toReceiptSummaryResponse)
             .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ReceiptDetailResponse getReceiptDetail(Long memberId, Long receiptId) {  // 영수증 하나의 상세 내용
+        Receipt receipt = findMyReceipt(memberId, receiptId);
+
+        return receiptMapper.toReceiptDetailResponse(
+            receipt,
+            receiptDraftItemRepository.findAllByReceiptIdOrderByIdAsc(receiptId)
+        );
     }
 
     @Override  // 이미지를 읽는 동안 DB 연결을 잡고 있지 않도록 @Transactional 제외

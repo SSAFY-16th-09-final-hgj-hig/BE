@@ -1,5 +1,6 @@
 package com.segwanbiseo.server.domain.receipt.controller;
 
+import com.segwanbiseo.server.domain.receipt.dto.response.ReceiptDetailResponse;
 import com.segwanbiseo.server.domain.receipt.dto.response.ReceiptIdResponse;
 import com.segwanbiseo.server.domain.receipt.dto.response.ReceiptSummaryResponse;
 import com.segwanbiseo.server.domain.receipt.service.ReceiptImage;
@@ -49,6 +50,15 @@ public class ReceiptController {
         @Parameter(description = "여행 id") @PathVariable("tripId") Long tripId
     ) {
         return ApiResponse.success(receiptService.getReceipts(authMember.memberId(), tripId));
+    }
+
+    @Operation(summary = "영수증 상태·초안 조회 API", description = "인식이 끝날 때까지(READY 또는 FAILED) 3초마다 호출합니다.")
+    @GetMapping("/receipts/{receiptId}")
+    public ApiResponse<ReceiptDetailResponse> getReceipt(
+        @AuthenticationPrincipal AuthMember authMember,
+        @Parameter(description = "영수증 id") @PathVariable("receiptId") Long receiptId
+    ) {
+        return ApiResponse.success(receiptService.getReceiptDetail(authMember.memberId(), receiptId));
     }
 
     @Operation(summary = "영수증 원본 이미지 조회 API", description = "성공하면 JSON 이 아니라 이미지를 그대로 반환합니다.")

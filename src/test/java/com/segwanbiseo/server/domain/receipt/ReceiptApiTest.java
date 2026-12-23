@@ -13,11 +13,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.segwanbiseo.server.domain.member.entity.AuthProvider;
 import com.segwanbiseo.server.domain.member.entity.Member;
+import com.segwanbiseo.server.domain.item.entity.ItemCategory;
 import com.segwanbiseo.server.domain.receipt.entity.Receipt;
+import com.segwanbiseo.server.domain.receipt.entity.ReceiptDraftItem;
 import com.segwanbiseo.server.domain.receipt.entity.ReceiptStatus;
 import com.segwanbiseo.server.domain.receipt.storage.ReceiptImageStorage;
 import com.segwanbiseo.server.domain.trip.entity.Trip;
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -137,6 +140,78 @@ class ReceiptApiTest {
     }
 
     @Test
+    void 인식이_끝난_영수증의_초안을_순서대로_조회한다() throws Exception {
+        Long receiptId = upload("a.jpg", "image/jpeg");
+        Receipt receipt = em.find(Receipt.class, receiptId);
+        receipt.startParsing();
+        receipt.completeParsing("돈키호테", LocalDate.of(2026, 12, 25), "JPY");
+        saveDraftItem(receipt, "山崎 12年", ItemCategory.LIQUOR, new BigDecimal("15000"), false);
+        saveDraftItem(receipt, "알 수 없음", null, null, true);
+
+        mockMvc.perform(get(RECEIPT_URL, receiptId).with(loginAs(me)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.result.status").value("READY"))
+            .andExpect(jsonPath("$.result.storeName").value("돈키호테"))
+            .andExpect(jsonPath("$.result.paymentDate").value("2026-12-25"))
+            .andExpect(jsonPath("$.result.currency").value("JPY"))
+            .andExpect(jsonPath("$.result.canRetry").value(false))
+            .andExpect(jsonPath("$.result.items.length()").value(2))
+            .andExpect(jsonPath("$.result.items[0].draftItemId").isNumber())
+            .andExpect(jsonPath("$.result.items[0].itemName").value("山崎 12年"))
+            .andExpect(jsonPath("$.result.items[0].suggestedCategory").value("LIQUOR"))
+            .andExpect(jsonPath("$.result.items[0].unitPrice").value(15000))
+            .andExpect(jsonPath("$.result.items[0].quantity").value(1))
+            .andExpect(jsonPath("$.result.items[0].lowConfidence").value(false))
+            .andExpect(jsonPath("$.result.items[1].suggestedCategory").isEmpty())
+            .andExpect(jsonPath("$.result.items[1].lowConfidence").value(true));
+    }
+
+    @Test
+    void 인식_전에는_빈_초안을_반환한다() throws Exception {
+        mockMvc.perform(get(RECEIPT_URL, upload("a.jpg", "image/jpeg")).with(loginAs(me)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.result.status").value("UPLOADED"))
+            .andExpect(jsonPath("$.result.canRetry").value(false))
+            .andExpect(jsonPath("$.result.items").isEmpty());
+    }
+
+    @Test
+    void 실패하면_이유와_재시도_가능_여부를_반환한다() throws Exception {
+        Long receiptId = upload("a.jpg", "image/jpeg");
+        Receipt receipt = em.find(Receipt.class, receiptId);
+        receipt.startParsing();
+        receipt.failParsing("인식하지 못했습니다.");
+
+        mockMvc.perform(get(RECEIPT_URL, receiptId).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.status").value("FAILED"))
+            .andExpect(jsonPath("$.result.failReason").value("인식하지 못했습니다."))
+            .andExpect(jsonPath("$.result.canRetry").value(true));
+
+        for (int i = 0; i < Receipt.MAX_RETRY_COUNT; i++) {
+            receipt.startParsing();
+            receipt.failParsing("인식하지 못했습니다.");
+        }
+
+        mockMvc.perform(get(RECEIPT_URL, receiptId).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.canRetry").value(false));
+    }
+
+    @Test
+    void 다른_회원의_영수증이나_삭제한_영수증은_초안을_조회할_수_없다() throws Exception {
+        Long receiptId = upload("a.jpg", "image/jpeg");
+
+        mockMvc.perform(get(RECEIPT_URL, receiptId).with(loginAs(other)))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("RECEIPT_404"));
+
+        em.find(Receipt.class, receiptId).delete();
+
+        mockMvc.perform(get(RECEIPT_URL, receiptId).with(loginAs(me)))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("RECEIPT_404"));
+    }
+
+    @Test
     void 원본_이미지를_판별한_형식으로_반환한다() throws Exception {
         Long receiptId = upload("a.png", "text/html");
 
@@ -223,6 +298,19 @@ class ReceiptApiTest {
 
     private MockMultipartFile jpeg(String filename, String contentType) {
         return new MockMultipartFile("image", filename, contentType, JPEG);
+    }
+
+    private void saveDraftItem(Receipt receipt, String itemName, ItemCategory category, BigDecimal unitPrice,
+                               boolean lowConfidence) {
+        em.persist(ReceiptDraftItem.builder()
+            .receipt(receipt)
+            .itemName(itemName)
+            .suggestedCategory(category)
+            .unitPrice(unitPrice)
+            .quantity(1)
+            .confidenceScore(BigDecimal.ONE)
+            .lowConfidence(lowConfidence)
+            .build());
     }
 
     private Member saveMember(String email, String nickname) {
