@@ -90,6 +90,29 @@ class PolicySeedRegistrarTest {
     }
 
     @Test
+    void 한국_정책은_해가_바뀌어도_끊기지_않고_이어진다() {
+        reader.readAll().forEach(registrar::register);
+
+        assertThat(seedKeyOn(LocalDate.of(2026, 12, 31))).isEqualTo("KR-2026-04");
+        assertThat(seedKeyOn(LocalDate.of(2027, 1, 1))).isEqualTo("KR-2027-01");
+        assertThat(seedKeyOn(LocalDate.of(2027, 6, 30))).isEqualTo("KR-2027-01");
+        assertThat(policyReader.findApplicableVersion("KR", LocalDate.of(2027, 7, 1)))
+            .as("관세법 제40조 개정이 시행되는 7월부터는 새 정책이 필요하다").isEmpty();
+    }
+
+    private String seedKeyOn(LocalDate date) {
+        return policyReader.findApplicableVersion("KR", date).orElseThrow().getSeedKey();
+    }
+
+    @Test
+    void 한국_2027년_상반기_정책은_2026년과_한도와_세율이_같다() {
+        PolicySeed next = reader.readAll().stream().filter(seed -> seed.key().equals("KR-2027-01")).findFirst()
+            .orElseThrow();
+
+        assertThat(next.toSnapshot()).isEqualTo(korea().toSnapshot());
+    }
+
+    @Test
     void 시행_기간_밖에서는_쓰지_않는다() {
         registrar.register(korea());
 
