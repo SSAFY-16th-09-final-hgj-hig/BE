@@ -24,6 +24,7 @@ public final class AllocationUnit {
     private BigDecimal taxable = BigDecimal.ZERO;
     private BigDecimal standaloneTax = BigDecimal.ZERO;
     private List<RateSlice> rateSlices = List.of();
+    private boolean deductFirst;
 
     public AllocationUnit(int lineIndex, int unitIndex, TaxableItem item) {
         this.lineIndex = lineIndex;
@@ -145,6 +146,35 @@ public final class AllocationUnit {
         exempt = BigDecimal.ZERO;
         taxable = BigDecimal.ONE;
         exemptedByRules.clear();
+    }
+
+    /**
+     * 세율과 관계없이 먼저 공제하는 물품인지
+     */
+    public boolean deductFirst() {
+        return deductFirst;
+    }
+
+    public void assignDeductFirst(boolean value) {
+        this.deductFirst = value;
+    }
+
+    /**
+     * 규칙을 시험 적용한 뒤 되돌리기 위한 현재 몫
+     */
+    public Shares shares() {
+        return new Shares(pool, exempt, taxable, List.copyOf(exemptedByRules));
+    }
+
+    public void restore(Shares shares) {
+        this.pool = shares.pool();
+        this.exempt = shares.exempt();
+        this.taxable = shares.taxable();
+        this.exemptedByRules.clear();
+        this.exemptedByRules.addAll(shares.exemptedByRules());
+    }
+
+    public record Shares(BigDecimal pool, BigDecimal exempt, BigDecimal taxable, List<String> exemptedByRules) {
     }
 
     /**

@@ -1,9 +1,11 @@
 package com.segwanbiseo.server.domain.tax.calculator.allocation;
 
+import com.segwanbiseo.server.domain.item.entity.ItemSubcategory;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.AllowanceLimit;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.Equivalence;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.MeasureBasis;
 import java.math.BigDecimal;
+import java.util.Objects;
 
 /**
  * 한도 하나를 기준 단위로 바꾼 값과, 물품 1개를 그 한도 기준으로 잰 값
@@ -57,7 +59,7 @@ public record LimitMeasure(AllowanceLimit limit, BigDecimal base) {
     }
 
     private Equivalence equivalenceOf(AllocationUnit unit) {
-        String subcategory = unit.item().subcategory();
-        return subcategory == null ? null : limit.equivalences().get(subcategory);
+        return ItemSubcategory.lineage(unit.item().subcategory()).stream()
+            .map(limit.equivalences()::get).filter(Objects::nonNull).findFirst().orElse(null);
     }
 }

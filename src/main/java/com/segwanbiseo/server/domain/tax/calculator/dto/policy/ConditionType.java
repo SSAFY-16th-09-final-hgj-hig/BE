@@ -6,6 +6,7 @@ package com.segwanbiseo.server.domain.tax.calculator.dto.policy;
 public enum ConditionType {
     MIN_AGE(Parameter.WHOLE_NUMBER),                       // number 세 이상
     MAX_AGE(Parameter.WHOLE_NUMBER),                       // number 세 이하
+    MIN_YEAR_AGE(Parameter.WHOLE_NUMBER),                  // 연 나이(입국 연도 - 출생 연도) number 세 이상
     RESIDENT(Parameter.NONE),                              // 관할 거주자만
     NON_RESIDENT(Parameter.NONE),                          // 관할 비거주자만
     MIN_STAY_HOURS(Parameter.NUMBER),                      // 해외 체류 number 시간 이상

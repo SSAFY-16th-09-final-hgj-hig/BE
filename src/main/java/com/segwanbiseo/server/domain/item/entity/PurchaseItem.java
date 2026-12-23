@@ -21,6 +21,7 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 
 /**
  * 여행 중 구매한 품목 (면세 한도 계산의 원장)
@@ -96,6 +97,11 @@ public class PurchaseItem extends BaseEntity {
     @Column(columnDefinition = "varchar(30)")
     private TaxClass taxClass;
 
+    // 내국물품(국산품) 여부. 입국장 면세점·인도장에서 받은 내국물품은 한국 기본 한도에서 먼저 공제한다
+    @ColumnDefault("false")
+    @Column(nullable = false)
+    private boolean domesticProduct;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, columnDefinition = "varchar(20)")
     private PurchaseChannel purchaseChannel;
@@ -162,8 +168,16 @@ public class PurchaseItem extends BaseEntity {
         return groupKey != null ? groupKey : GroupKeys.normalize(itemName);
     }
 
+    /**
+     * 입국장 면세점·인도장에서 받은 내국물품인지 (계산 엔진 입력)
+     */
+    public boolean isArrivalDomestic() {
+        return domesticProduct && purchaseChannel == PurchaseChannel.ARRIVAL_DUTY_FREE;
+    }
+
     public ItemAttributes getAttributes() {
-        return new ItemAttributes(subcategory, alcoholPercent, massGram, piecesPerUnit, groupKey, taxClass);
+        return new ItemAttributes(subcategory, alcoholPercent, massGram, piecesPerUnit, groupKey, taxClass,
+            domesticProduct);
     }
 
     private void applyAttributes(ItemAttributes attributes) {
@@ -174,5 +188,6 @@ public class PurchaseItem extends BaseEntity {
         this.piecesPerUnit = values.piecesPerUnit();
         this.groupKey = values.groupKey() == null ? null : GroupKeys.normalize(values.groupKey());
         this.taxClass = values.taxClass();
+        this.domesticProduct = values.domesticProduct();
     }
 }

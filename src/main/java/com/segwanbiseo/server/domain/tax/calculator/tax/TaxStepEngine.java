@@ -2,6 +2,8 @@ package com.segwanbiseo.server.domain.tax.calculator.tax;
 
 import com.segwanbiseo.server.domain.tax.calculator.allocation.MatchResult;
 import com.segwanbiseo.server.domain.tax.calculator.allocation.SelectorMatcher;
+import com.segwanbiseo.server.domain.tax.calculator.dto.input.TaxableItem;
+import com.segwanbiseo.server.domain.tax.calculator.dto.policy.ItemSelector;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RoundingRule;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.RoundingUnit;
 import com.segwanbiseo.server.domain.tax.calculator.dto.policy.TaxStep;
@@ -111,13 +113,22 @@ public class TaxStepEngine {
         return rounding.apply(Decimals.removeNoise(amount, rounding.scale()));
     }
 
+    /**
+     * 조건이 더 많은 선택자, 조건 수가 같으면 품목에 더 가까운 분류를 가리키는 선택자 (위스키에는 증류주보다 위스키 세율)
+     */
+    private static boolean moreSpecific(ItemSelector candidate, ItemSelector selected, TaxableItem item) {
+        int compared = Integer.compare(candidate.specificity(), selected.specificity());
+        return compared > 0 || (compared == 0 && SelectorMatcher.subcategoryDistance(candidate, item)
+            < SelectorMatcher.subcategoryDistance(selected, item));
+    }
+
     private static TaxStep select(List<TaxStep> candidates, TaxBase base) {
         TaxStep selected = null;
         for (TaxStep step : candidates) {
             if (SelectorMatcher.match(step.selector(), base.item()) != MatchResult.MATCH) {
                 continue;
             }
-            if (selected == null || step.selector().specificity() > selected.selector().specificity()) {
+            if (selected == null || moreSpecific(step.selector(), selected.selector(), base.item())) {
                 selected = step;
             }
         }

@@ -64,13 +64,18 @@ public class ExcessOnlyStrategy implements ExceedStrategy {
             .sorted(context.deductionOrder())
             .forEach(unit -> unit.rateSlices().forEach(slice -> portions.add(new Portion(unit, slice))));
         if (portions.size() > context.bucketUnits().size()) {
-            // 세율이 같으면 금액이 큰 조각부터. 금액도 같으면 위에서 정한 물품 순서를 지킨다 (안정 정렬)
-            portions.sort(Comparator.comparing(Portion::comparableRate).thenComparing(Portion::value).reversed());
+            // 먼저 공제할 물품, 세율이 높은 조각 순. 세율이 같으면 금액이 큰 조각부터. 금액도 같으면 위에서 정한 물품 순서를 지킨다 (안정 정렬)
+            portions.sort(Comparator.comparing(Portion::deductFirst).thenComparing(Portion::comparableRate)
+                .thenComparing(Portion::value).reversed());
         }
         return portions;
     }
 
     private record Portion(AllocationUnit unit, RateSlice slice) {
+
+        boolean deductFirst() {
+            return unit.deductFirst();
+        }
 
         BigDecimal comparableRate() {
             return slice.rate().setScale(RATE_COMPARE_SCALE, RoundingMode.HALF_UP);

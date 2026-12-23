@@ -73,7 +73,8 @@ public class PolicySnapshotMapper {
             rule.getMode(),
             rule.getOnExcess(),
             rule.getOnIneligible(),
-            rule.getConditions().stream().map(this::toCondition).toList());
+            rule.getConditions().stream().map(this::toCondition).toList(),
+            rule.getExclusiveGroup());
     }
 
     private AllowanceLimit toLimit(PolicyAllowanceLimit limit) {
@@ -131,6 +132,7 @@ public class PolicySnapshotMapper {
             .mode(source.mode())
             .onExcess(source.onExcess())
             .onIneligible(source.onIneligible())
+            .exclusiveGroup(source.exclusiveGroup())
             .build();
         version.addAllowanceRule(rule);
         for (AllowanceLimit limit : source.limits()) {

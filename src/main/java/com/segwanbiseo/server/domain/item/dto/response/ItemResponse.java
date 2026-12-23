@@ -31,6 +31,7 @@ public record ItemResponse(
     String effectiveGroupKey,
     @Schema(description = "세율 분류", example = "CLOTHING") TaxClass taxClass,
     @Schema(description = "구매처", example = "DUTY_FREE") PurchaseChannel purchaseChannel,
+    @Schema(description = "내국물품(국산품) 여부", example = "false") boolean domesticProduct,
     @Schema(description = "구매일", example = "2026-12-25") LocalDate purchaseDate,
     @Schema(description = "메모", example = "아빠 선물") String memo
 ) {

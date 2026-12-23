@@ -154,7 +154,7 @@ public class TaxCalculator {
 
         List<ScenarioTax> scenarios = new ArrayList<>();
         List<ScenarioSplit> splits = new ArrayList<>();
-        for (DeclarationScenario scenario : DeclarationScenario.values()) {
+        for (DeclarationScenario scenario : policy.scenarios()) {
             List<TaxAdjustment> stagedReductions = stagedReductions(policy, scenario);
             ScenarioComponents scenarioComponents = stagedReductions.isEmpty()
                 ? new ScenarioComponents(componentTotals, List.of())
@@ -191,11 +191,13 @@ public class TaxCalculator {
             TaxBase whole = new TaxBase(item, sample.taxValue(), sample.measure(MeasureBasis.PIECE),
                 sample.measure(MeasureBasis.VOLUME_ML), sample.measure(MeasureBasis.MASS_GRAM));
             BigDecimal standalone = stepEngine.compute(components, whole, new StepContext()).total();
-            List<RateSlice> slices = policy.deductionOrder() == DeductionOrder.HIGHEST_RATE_FIRST
+            List<RateSlice> slices = policy.deductionOrder().ratePrioritized()
                 ? rateSlices(components, whole) : List.of();
             units.forEach(unit -> {
                 unit.assignStandaloneTax(standalone);
                 unit.assignRateSlices(slices);
+                unit.assignDeductFirst(item.arrivalDomestic()
+                    && policy.deductionOrder() == DeductionOrder.DOMESTIC_THEN_HIGHEST_RATE);
             });
             lines.add(units);
         }
@@ -276,6 +278,7 @@ public class TaxCalculator {
      * 공제 배분 순서 (D5)
      * - HIGHEST_RATE_FIRST: 실효 세율이 높은 물품부터 공제한다. 같은 공제 금액으로 세금이 가장 많이 줄어든다.
      *   세율이 같으면 비싼 물품부터, 금액도 같으면 입력 순서. 세율을 모르는 물품(세금 단계 없음)은 실효 세율 0 으로 보아 맨 뒤에 둔다.
+     * - DOMESTIC_THEN_HIGHEST_RATE: 입국장에서 산 내국물품을 먼저 공제하고, 나머지는 위와 같다.
      * - INPUT_ORDER: 입력 순서대로 공제한다.
      */
     private static Comparator<AllocationUnit> deductionOrder(DeductionOrder order) {
@@ -284,7 +287,8 @@ public class TaxCalculator {
         if (order == DeductionOrder.INPUT_ORDER) {
             return inputOrder;
         }
-        return Comparator.comparing(AllocationUnit::effectiveRate, Comparator.reverseOrder())
+        return Comparator.comparing(AllocationUnit::deductFirst, Comparator.reverseOrder())
+            .thenComparing(AllocationUnit::effectiveRate, Comparator.reverseOrder())
             .thenComparing(AllocationUnit::taxValue, Comparator.reverseOrder()).thenComparing(inputOrder);
     }
 

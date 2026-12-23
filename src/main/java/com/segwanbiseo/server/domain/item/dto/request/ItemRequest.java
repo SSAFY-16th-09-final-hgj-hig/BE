@@ -56,8 +56,8 @@ public record ItemRequest(
     @Digits(integer = 8, fraction = 2, message = "용량은 정수 8자리, 소수점 2자리 이하여야 합니다.")
     BigDecimal volumeMl,
 
-    @Schema(description = "세부 분류 (주류: SPIRIT/WINE/BEER/OTHER_LIQUOR, 담배: CIGARETTE/CIGAR/HEATED/LIQUID/OTHER_TOBACCO)",
-        example = "SPIRIT")
+    @Schema(description = "세부 분류. 종류를 모르면 상위 분류(SPIRIT, OTHER_LIQUOR, OTHER_TOBACCO)를 넣는다",
+        example = "WHISKY")
     ItemSubcategory subcategory,
 
     @Schema(description = "알코올 도수(%). 주류만", example = "40")
@@ -88,6 +88,10 @@ public record ItemRequest(
     @NotNull(message = "구매처는 필수입니다.")
     PurchaseChannel purchaseChannel,
 
+    @Schema(description = "내국물품(국산품) 여부 (생략하면 false). 입국장 면세점·인도장에서 받은 내국물품은 한도에서 먼저 공제한다",
+        example = "false")
+    Boolean domesticProduct,
+
     @Schema(description = "구매일", example = "2026-12-25")
     LocalDate purchaseDate,
 
@@ -101,6 +105,7 @@ public record ItemRequest(
     }
 
     public ItemAttributes attributes() {
-        return new ItemAttributes(subcategory, alcoholPercent, massGram, piecesPerUnit, groupKey, taxClass);
+        return new ItemAttributes(subcategory, alcoholPercent, massGram, piecesPerUnit, groupKey, taxClass,
+            Boolean.TRUE.equals(domesticProduct));
     }
 }
