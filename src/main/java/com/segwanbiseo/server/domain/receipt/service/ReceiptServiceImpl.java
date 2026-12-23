@@ -6,6 +6,7 @@ import com.segwanbiseo.server.domain.receipt.entity.Receipt;
 import com.segwanbiseo.server.domain.receipt.entity.ReceiptStatus;
 import com.segwanbiseo.server.domain.receipt.exception.ReceiptErrorCode;
 import com.segwanbiseo.server.domain.receipt.mapper.ReceiptMapper;
+import com.segwanbiseo.server.domain.receipt.parsing.ReceiptParsingService;
 import com.segwanbiseo.server.domain.receipt.repository.ReceiptRepository;
 import com.segwanbiseo.server.domain.receipt.storage.ReceiptImageStorage;
 import com.segwanbiseo.server.domain.trip.entity.Trip;
@@ -36,6 +37,7 @@ public class ReceiptServiceImpl implements ReceiptService {
     private final ReceiptImageStorage receiptImageStorage;
     private final TripReader tripReader;
     private final ReceiptMapper receiptMapper;
+    private final ReceiptParsingService receiptParsingService;
 
     @Override  // 이미지를 저장하는 동안 DB 연결을 잡고 있지 않도록 @Transactional 제외
     public ReceiptIdResponse uploadReceipt(Long memberId, Long tripId, MultipartFile image) {
@@ -45,8 +47,9 @@ public class ReceiptServiceImpl implements ReceiptService {
 
         receiptImageStorage.save(key, readBytes(image));
 
+        Long receiptId;
         try {
-            Receipt receipt = receiptRepository.save(
+            receiptId = receiptRepository.save(
                 Receipt.builder()
                 .trip(trip)
                 .s3Key(key)
@@ -54,15 +57,18 @@ public class ReceiptServiceImpl implements ReceiptService {
                 .contentType(contentType)
                 .fileSize(image.getSize())
                 .build()
-            );
-
-            return new ReceiptIdResponse(receipt.getId());
+            ).getId();
         }
         catch (RuntimeException exception) {
             deleteOrphanImage(key);
 
             throw exception;
         }
+
+        // 인식이 실패해도 업로드는 성공으로 처리하도록 DB 저장이 끝난 뒤에 시작한다
+        receiptParsingService.start(receiptId);
+
+        return new ReceiptIdResponse(receiptId);
     }
 
     @Override

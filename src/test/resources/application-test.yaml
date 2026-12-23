@@ -28,6 +28,10 @@ auth:
 rag:
   enabled: false
 
+ai:
+  receipt:
+    enabled: false
+
 policy:
   seed:
     enabled: false  # 테스트가 정책을 직접 준비한다

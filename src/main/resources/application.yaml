@@ -72,6 +72,12 @@ ai:
     max-output-tokens: 2000  # 생각하는 데 쓰는 토큰도 포함된다
     timeout: 30s
     daily-limit: ${AI_CHAT_DAILY_LIMIT:20}
+  receipt:
+    enabled: ${AI_RECEIPT_ENABLED:${RAG_ENABLED:false}}  # GMS 키가 있어야 켤 수 있다. 따로 정하지 않으면 RAG 설정을 따른다
+    model: ${AI_RECEIPT_MODEL:gpt-6-luna}  # 이미지를 읽을 수 있는 GMS 의 OpenAI 모델
+    reasoning-effort: low
+    max-output-tokens: 8000  # 품목이 많은 영수증도 끊기지 않게 한다
+    timeout: 60s
 
 policy:
   admin:

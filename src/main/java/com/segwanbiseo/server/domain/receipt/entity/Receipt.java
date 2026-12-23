@@ -79,7 +79,13 @@ public class Receipt extends BaseEntity {
         this.retryCount = 0;
     }
 
+    /**
+     * 실패한 뒤 다시 시작할 때만 재시도 횟수를 센다.
+     */
     public void startParsing() {
+        if (status == ReceiptStatus.FAILED) {
+            this.retryCount++;
+        }
         this.status = ReceiptStatus.PARSING;
         this.failReason = null;
     }
@@ -92,7 +98,6 @@ public class Receipt extends BaseEntity {
     }
 
     public void failParsing(String failReason) {
-        this.retryCount++;
         this.failReason = failReason;
         this.status = ReceiptStatus.FAILED;
     }
