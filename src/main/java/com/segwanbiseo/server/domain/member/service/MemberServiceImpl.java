@@ -3,6 +3,7 @@ package com.segwanbiseo.server.domain.member.service;
 import com.segwanbiseo.server.domain.auth.service.RefreshTokenService;
 import com.segwanbiseo.server.domain.member.dto.request.MemberUpdateRequest;
 import com.segwanbiseo.server.domain.member.dto.request.PasswordChangeRequest;
+import com.segwanbiseo.server.domain.member.dto.request.WithdrawalRequest;
 import com.segwanbiseo.server.domain.member.dto.response.MemberResponse;
 import com.segwanbiseo.server.domain.member.entity.Member;
 import com.segwanbiseo.server.domain.member.exception.MemberErrorCode;
@@ -19,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class MemberServiceImpl implements MemberService {
+
+    private static final String WITHDRAWAL_CONFIRM_TEXT = "탈퇴합니다";
 
     private final MemberRepository memberRepository;
     private final MemberMapper memberMapper;
@@ -59,7 +62,30 @@ public class MemberServiceImpl implements MemberService {
 
         member.changePassword(passwordEncoder.encode(request.newPassword()));
         refreshTokenService.revokeAll(memberId);  // 모든 기기에서 다시 로그인
+    }
 
+    @Override
+    @Transactional  // 탈퇴 처리와 토큰 폐기를 함께 저장
+    public void withdraw(Long memberId, WithdrawalRequest request) {
+        Member member = findMember(memberId);
+
+        verifyWithdrawal(member, request);
+
+        member.withdraw();
+        refreshTokenService.revokeAll(memberId);  // 모든 기기에서 재발급 차단
+    }
+
+    private void verifyWithdrawal(Member member, WithdrawalRequest request) {
+        if (member.getPasswordHash() == null) {  // 소셜 회원은 비밀번호 대신 확인 문구
+            if (!WITHDRAWAL_CONFIRM_TEXT.equals(request.confirmText())) {
+                throw new GeneralException(MemberErrorCode.INVALID_WITHDRAWAL_CONFIRM_TEXT);
+            }
+            return;
+        }
+
+        if (request.password() == null || !passwordEncoder.matches(request.password(), member.getPasswordHash())) {
+            throw new GeneralException(MemberErrorCode.INVALID_CURRENT_PASSWORD);
+        }
     }
 
     private Member findMember(Long memberId) {  // 토큰은 유효하지만 회원이 없으면 다시 로그인 401

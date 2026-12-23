@@ -28,6 +28,8 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Member extends BaseTimeEntity {
 
+    private static final int WITHDRAWAL_GRACE_DAYS = 30;  // 탈퇴 유예 기간 (철회 가능)
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "member_id")
@@ -104,7 +106,16 @@ public class Member extends BaseTimeEntity {
         this.withdrawnAt = LocalDateTime.now();
     }
 
+    public void cancelWithdrawal() {
+        this.status = MemberStatus.ACTIVE;
+        this.withdrawnAt = null;
+    }
+
     public boolean isWithdrawn() {
         return status == MemberStatus.WITHDRAWN;
+    }
+
+    public boolean isWithdrawalCancelable(LocalDateTime now) {  // 탈퇴 유예 기간 내에 가능
+        return isWithdrawn() && !now.isAfter(withdrawnAt.plusDays(WITHDRAWAL_GRACE_DAYS));
     }
 }
