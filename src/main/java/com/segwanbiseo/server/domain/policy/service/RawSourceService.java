@@ -27,9 +27,13 @@ public class RawSourceService {
 
     /**
      * 원본을 보관한다. 같은 URL 에서 같은 내용(해시)을 이미 보관했다면 새로 저장하지 않고 기존 것을 돌려준다.
+     * 최대 크기를 넘으면 저장하지 않고 오류를 낸다 (DB 에서 잘리거나 실패하기 전에 막는다).
      */
     public RawSourceSnapshot capture(SourceType sourceType, String url, String contentType, byte[] content,
                                      LocalDateTime fetchedAt) {
+        if (content.length > RawSourceStorage.MAX_CONTENT_BYTES) {
+            throw new GeneralException(PolicyErrorCode.RAW_SOURCE_TOO_LARGE);
+        }
         String hash = sha256(content);
         return snapshotRepository.findFirstByUrlAndContentHashOrderByIdAsc(url, hash)
             .orElseGet(() -> snapshotRepository.save(RawSourceSnapshot.builder()

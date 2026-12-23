@@ -20,6 +20,7 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -94,6 +95,32 @@ class RawSourceServiceTest {
         assertThat(after.getContentHash()).isNotEqualTo(before.getContentHash());
         assertThat(rawSourceService.readContent(before)).isEqualTo(bytes("v1"));
         assertThat(rawSourceService.readContent(after)).isEqualTo(bytes("v2"));
+    }
+
+    @Test
+    void 수_MB_크기의_원문도_그대로_보관하고_다시_읽을_수_있다() {
+        byte[] html = new byte[3 * 1024 * 1024];
+        new Random(27).nextBytes(html);
+
+        RawSourceSnapshot snapshot = rawSourceService.capture(SourceType.OFFICIAL, CSV_URL, "text/html", html,
+            FETCHED);
+        em.flush();
+        em.clear();
+
+        assertThat(rawSourceService.readContent(snapshotRepository.findById(snapshot.getId()).orElseThrow()))
+            .isEqualTo(html);
+    }
+
+    @Test
+    void 최대_크기를_넘는_원문은_저장하지_않고_400_오류가_발생한다() {
+        byte[] tooLarge = new byte[RawSourceStorage.MAX_CONTENT_BYTES + 1];
+
+        assertThatThrownBy(() -> rawSourceService.capture(SourceType.OFFICIAL, CSV_URL, "text/html", tooLarge,
+            FETCHED))
+            .isInstanceOf(GeneralException.class)
+            .extracting(e -> ((GeneralException) e).getErrorCode())
+            .isEqualTo(PolicyErrorCode.RAW_SOURCE_TOO_LARGE);
+        assertThat(snapshotRepository.count()).isZero();
     }
 
     @Test

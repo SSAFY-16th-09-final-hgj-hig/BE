@@ -23,8 +23,9 @@ class RawSourceContent extends BaseTimeEntity {
     @Column(name = "storage_key", length = 100)
     private String storageKey;
 
+    // 길이를 지정하지 않으면 MySQL 에서 TINYBLOB(최대 255 바이트)이 되어 원문을 저장할 수 없다
     @Lob
-    @Column(nullable = false)
+    @Column(nullable = false, length = RawSourceStorage.MAX_CONTENT_BYTES)
     private byte[] content;
 
     RawSourceContent(String storageKey, byte[] content) {
