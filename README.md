@@ -27,6 +27,7 @@ cp .env.example .env
     - Mac: `openssl rand -base64 32`
     - Windows(cmd): `"C:\Program Files\Git\usr\bin\openssl.exe" rand -base64 32`
 - `KCS_SERVICE_KEY`: 관세청 과세환율 수집용 공공데이터포털 인증키 (선택). [관세청_관세환율정보(GW)](https://www.data.go.kr/data/15101230/openapi.do)에서 활용신청 후 **Decoding** 키를 넣습니다. 비어 있으면 환율 수집을 건너뜁니다.
+- `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`: 카카오 로그인용 REST API 키와 클라이언트 시크릿 (선택). [카카오디벨로퍼스](https://developers.kakao.com/console/app)의 [앱] > [플랫폼 키] > [REST API 키]에서 확인하고, 리다이렉트 URI에 `http://localhost:8080/api/v1/auth/kakao/callback`을 등록합니다. 비어 있으면 카카오 로그인만 사용할 수 없습니다.
 
 ### 2. MySQL 실행
 
@@ -242,7 +243,7 @@ throw new GeneralException(MemberErrorCode.MEMBER_NOT_FOUND);
 | `test` | H2 (MySQL 모드) | create-drop |
 | `prod` | MySQL | validate |
 
-운영 환경에서는 `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`(FE 주소), `KCS_SERVICE_KEY`를 주입합니다.
+운영 환경에서는 `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`(FE 주소), `FRONTEND_URL`(카카오 로그인 후 이동할 FE 주소 1개, 끝에 `/` 없이), `KCS_SERVICE_KEY`를 주입합니다. 카카오 로그인을 사용하려면 `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI`(`https://{BE 주소}/api/v1/auth/kakao/callback`)도 주입하고, 같은 콜백 주소를 카카오 앱에 등록합니다.
 
 ## 협업 규칙
 
