@@ -144,6 +144,8 @@ public class TaxCalculator {
                 warnings.add("NO_TAX_STEP:" + item.itemId());
             }
             tax.missing().forEach(component -> warnings.add("MISSING_MEASURE:" + component + ":" + item.itemId()));
+            tax.overLimit().forEach(component ->
+                warnings.add("OVER_RATE_LIMIT:" + component + ":" + item.itemId()));
             tax.components().forEach((key, value) -> componentTotals.merge(key, value, BigDecimal::add));
         }
 
@@ -169,7 +171,8 @@ public class TaxCalculator {
 
         // ALL_FULL_TRIGGERED 는 확정된 결과에 대한 안내라 판정 불가로 보지 않는다
         boolean indeterminate = evaluations.stream().anyMatch(e -> e.status() == RuleStatus.INDETERMINATE)
-            || warnings.stream().anyMatch(w -> w.startsWith("NO_TAX_STEP") || w.startsWith("MISSING_MEASURE"));
+            || warnings.stream().anyMatch(w -> w.startsWith("NO_TAX_STEP") || w.startsWith("MISSING_MEASURE")
+                || w.startsWith("OVER_RATE_LIMIT"));
         List<Long> deductionOrder = lineOrder.stream().map(i -> items.get(i).itemId()).toList();
         return new CalculationResult(policy.jurisdictionCode(), policy.limitCurrency(), policy.taxCurrency(),
             evaluations, assessments, deductionOrder, scenarios, splits, Set.copyOf(warnings), indeterminate);

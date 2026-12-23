@@ -12,8 +12,10 @@ import java.util.Set;
  *
  * @param noStep  과세 대상이 있는데 적용할 세금 단계가 하나도 없음 (세율 미확보)
  * @param missing 측정값(용량·중량)이 없어 계산하지 못한 세금 항목
+ * @param overLimit 물품 1개 가격이 세율의 적용 상한을 넘어 계산하지 못한 세금 항목
  */
-public record LineTax(Map<String, BigDecimal> components, boolean noStep, Set<String> missing) {
+public record LineTax(Map<String, BigDecimal> components, boolean noStep, Set<String> missing,
+                      Set<String> overLimit) {
 
     public BigDecimal total() {
         return components.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -28,12 +30,14 @@ public record LineTax(Map<String, BigDecimal> components, boolean noStep, Set<St
         }
         Map<String, BigDecimal> components = new LinkedHashMap<>();
         Set<String> missing = new LinkedHashSet<>();
+        Set<String> overLimit = new LinkedHashSet<>();
         boolean noStep = false;
         for (LineTax part : parts) {
             part.components().forEach((key, value) -> components.merge(key, value, BigDecimal::add));
             missing.addAll(part.missing());
+            overLimit.addAll(part.overLimit());
             noStep |= part.noStep();
         }
-        return new LineTax(components, noStep, missing);
+        return new LineTax(components, noStep, missing, overLimit);
     }
 }

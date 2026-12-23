@@ -92,6 +92,10 @@ public class PolicyTaxStep {
     @Column(precision = 19, scale = 6)
     private BigDecimal perQuantity;
 
+    // 이 세율을 쓸 수 있는 물품 1개 가격의 상한 (세금 통화). NULL 이면 상한 없음
+    @Column(precision = 19, scale = 6)
+    private BigDecimal maxUnitValue;
+
     @OneToMany(mappedBy = "step", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sortOrder ASC")
     private List<PolicyTaxTier> tiers = new ArrayList<>();
@@ -99,7 +103,8 @@ public class PolicyTaxStep {
     @Builder
     private PolicyTaxStep(PolicyVersion policyVersion, String component, int stepOrder, PolicyItemSelector selector,
                           TaxStepType type, List<String> baseRefs, BigDecimal rate, BigDecimal amountPerUnit,
-                          MeasureBasis unitBasis, BigDecimal perQuantity, TierScope tierScope) {
+                          MeasureBasis unitBasis, BigDecimal perQuantity, TierScope tierScope,
+                          BigDecimal maxUnitValue) {
         this.policyVersion = policyVersion;
         this.component = component;
         this.stepOrder = stepOrder;
@@ -110,6 +115,7 @@ public class PolicyTaxStep {
         this.amountPerUnit = amountPerUnit;
         this.unitBasis = unitBasis;
         this.perQuantity = perQuantity;
+        this.maxUnitValue = maxUnitValue;
         this.tierScope = tierScope == null ? TierScope.TRAVELER : tierScope;
     }
 
