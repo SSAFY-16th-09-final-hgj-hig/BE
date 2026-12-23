@@ -5,8 +5,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.segwanbiseo.server.domain.receipt.parsing.ReceiptParsingService;
 import com.segwanbiseo.server.domain.receipt.repository.ReceiptRepository;
 import com.segwanbiseo.server.domain.receipt.storage.ReceiptImageStorage;
 import com.segwanbiseo.server.domain.trip.service.TripReader;
@@ -34,6 +36,9 @@ class ReceiptServiceImplTest {
     @Mock
     private TripReader tripReader;
 
+    @Mock
+    private ReceiptParsingService receiptParsingService;
+
     @Spy
     private ReceiptImageValidator receiptImageValidator = new ReceiptImageValidator();
 
@@ -52,5 +57,6 @@ class ReceiptServiceImplTest {
         ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
         verify(receiptImageStorage).save(key.capture(), eq(JPEG));
         verify(receiptImageStorage).delete(key.getValue());
+        verify(receiptParsingService, never()).start(any());
     }
 }

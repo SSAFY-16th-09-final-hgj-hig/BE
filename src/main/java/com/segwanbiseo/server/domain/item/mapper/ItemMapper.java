@@ -4,6 +4,7 @@ import com.segwanbiseo.server.domain.item.dto.request.ItemRequest;
 import com.segwanbiseo.server.domain.item.dto.response.ItemIdResponse;
 import com.segwanbiseo.server.domain.item.dto.response.ItemResponse;
 import com.segwanbiseo.server.domain.item.entity.PurchaseItem;
+import com.segwanbiseo.server.domain.receipt.entity.Receipt;
 import com.segwanbiseo.server.domain.recipient.entity.Recipient;
 import com.segwanbiseo.server.domain.trip.entity.Trip;
 import org.springframework.stereotype.Component;
@@ -11,10 +12,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class ItemMapper {
 
-    public PurchaseItem toPurchaseItem(Trip trip, Recipient recipient, ItemRequest request) {
+    /**
+     * @param receipt 영수증으로 등록한 품목이면 그 영수증, 직접 입력한 품목이면 null
+     */
+    public PurchaseItem toPurchaseItem(Trip trip, Recipient recipient, Receipt receipt, ItemRequest request) {
         return PurchaseItem.builder()
             .trip(trip)
             .recipient(recipient)
+            .receipt(receipt)
             .itemName(request.itemName().strip())
             .category(request.category())
             .currency(request.currency())

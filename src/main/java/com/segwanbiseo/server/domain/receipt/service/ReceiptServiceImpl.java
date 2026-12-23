@@ -1,13 +1,20 @@
 package com.segwanbiseo.server.domain.receipt.service;
 
+import com.segwanbiseo.server.domain.item.dto.response.ItemIdResponse;
+import com.segwanbiseo.server.domain.item.service.ItemService;
+import com.segwanbiseo.server.domain.receipt.dto.request.ReceiptConfirmRequest;
+import com.segwanbiseo.server.domain.receipt.dto.response.ReceiptDetailResponse;
 import com.segwanbiseo.server.domain.receipt.dto.response.ReceiptIdResponse;
 import com.segwanbiseo.server.domain.receipt.dto.response.ReceiptSummaryResponse;
 import com.segwanbiseo.server.domain.receipt.entity.Receipt;
 import com.segwanbiseo.server.domain.receipt.entity.ReceiptStatus;
 import com.segwanbiseo.server.domain.receipt.exception.ReceiptErrorCode;
 import com.segwanbiseo.server.domain.receipt.mapper.ReceiptMapper;
+import com.segwanbiseo.server.domain.receipt.parsing.ReceiptParsingService;
+import com.segwanbiseo.server.domain.receipt.repository.ReceiptDraftItemRepository;
 import com.segwanbiseo.server.domain.receipt.repository.ReceiptRepository;
 import com.segwanbiseo.server.domain.receipt.storage.ReceiptImageStorage;
+import com.segwanbiseo.server.domain.recipient.service.RecipientReader;
 import com.segwanbiseo.server.domain.trip.entity.Trip;
 import com.segwanbiseo.server.domain.trip.service.TripReader;
 import java.io.IOException;
@@ -36,6 +43,10 @@ public class ReceiptServiceImpl implements ReceiptService {
     private final ReceiptImageStorage receiptImageStorage;
     private final TripReader tripReader;
     private final ReceiptMapper receiptMapper;
+    private final ReceiptParsingService receiptParsingService;
+    private final ReceiptDraftItemRepository receiptDraftItemRepository;
+    private final RecipientReader recipientReader;
+    private final ItemService itemService;
 
     @Override  // 이미지를 저장하는 동안 DB 연결을 잡고 있지 않도록 @Transactional 제외
     public ReceiptIdResponse uploadReceipt(Long memberId, Long tripId, MultipartFile image) {
@@ -45,8 +56,9 @@ public class ReceiptServiceImpl implements ReceiptService {
 
         receiptImageStorage.save(key, readBytes(image));
 
+        Long receiptId;
         try {
-            Receipt receipt = receiptRepository.save(
+            receiptId = receiptRepository.save(
                 Receipt.builder()
                 .trip(trip)
                 .s3Key(key)
@@ -54,26 +66,40 @@ public class ReceiptServiceImpl implements ReceiptService {
                 .contentType(contentType)
                 .fileSize(image.getSize())
                 .build()
-            );
-
-            return new ReceiptIdResponse(receipt.getId());
+            ).getId();
         }
         catch (RuntimeException exception) {
             deleteOrphanImage(key);
 
             throw exception;
         }
+
+        // 인식이 실패해도 업로드는 성공으로 처리하도록 DB 저장이 끝난 뒤에 시작한다
+        receiptParsingService.start(receiptId);
+
+        return new ReceiptIdResponse(receiptId);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<ReceiptSummaryResponse> getReceipts(Long memberId, Long tripId) {
+    public List<ReceiptSummaryResponse> getReceipts(Long memberId, Long tripId) {  // 한 여행의 영수증 목록
         tripReader.getMyTrip(memberId, tripId);
 
         return receiptRepository.findAllByTripIdAndDeletedAtIsNullOrderByIdDesc(tripId)
             .stream()
             .map(receiptMapper::toReceiptSummaryResponse)
             .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ReceiptDetailResponse getReceiptDetail(Long memberId, Long receiptId) {  // 영수증 하나의 상세 내용
+        Receipt receipt = findMyReceipt(memberId, receiptId);
+
+        return receiptMapper.toReceiptDetailResponse(
+            receipt,
+            receiptDraftItemRepository.findAllByReceiptIdOrderByIdAsc(receiptId)
+        );
     }
 
     @Override  // 이미지를 읽는 동안 DB 연결을 잡고 있지 않도록 @Transactional 제외
@@ -83,10 +109,34 @@ public class ReceiptServiceImpl implements ReceiptService {
         return new ReceiptImage(receipt.getContentType(), receiptImageStorage.load(receipt.getS3Key()));
     }
 
+    @Override  // PARSING 상태가 먼저 커밋된 뒤 인식이 시작되도록 @Transactional 제외
+    public void retryReceipt(Long memberId, Long receiptId) {
+        receiptParsingService.retry(memberId, receiptId);
+    }
+
+    @Override
+    @Transactional
+    public List<ItemIdResponse> confirmReceipt(Long memberId, Long receiptId, ReceiptConfirmRequest request) {
+        recipientReader.lockOwner(memberId);
+        Receipt receipt = lockMyReceipt(memberId, receiptId);
+
+        if (receipt.getStatus() == ReceiptStatus.CONFIRMED) {
+            throw new GeneralException(ReceiptErrorCode.ALREADY_CONFIRMED);
+        }
+        if (receipt.getStatus() != ReceiptStatus.READY) {
+            throw new GeneralException(ReceiptErrorCode.NOT_READY);
+        }
+
+        List<ItemIdResponse> itemIds = itemService.createReceiptItems(receipt, request.items());
+        receipt.confirm();
+
+        return itemIds;
+    }
+
     @Override
     @Transactional
     public void deleteReceipt(Long memberId, Long receiptId) {
-        Receipt receipt = findMyReceipt(memberId, receiptId);
+        Receipt receipt = lockMyReceipt(memberId, receiptId);
 
         if (receipt.getStatus() == ReceiptStatus.CONFIRMED) {
             throw new GeneralException(ReceiptErrorCode.CONFIRMED_RECEIPT);
@@ -96,6 +146,11 @@ public class ReceiptServiceImpl implements ReceiptService {
 
     private Receipt findMyReceipt(Long memberId, Long receiptId) {
         return receiptRepository.findByIdAndTripMemberIdAndDeletedAtIsNull(receiptId, memberId)
+            .orElseThrow(() -> new GeneralException(ReceiptErrorCode.RECEIPT_NOT_FOUND));
+    }
+
+    private Receipt lockMyReceipt(Long memberId, Long receiptId) {  // 확정과 삭제가 동시에 일어나거나 두 번 확정되지 않도록 행을 잠그고 조회
+        return receiptRepository.findMineForUpdate(receiptId, memberId)
             .orElseThrow(() -> new GeneralException(ReceiptErrorCode.RECEIPT_NOT_FOUND));
     }
 
