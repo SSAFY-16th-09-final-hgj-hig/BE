@@ -40,3 +40,7 @@ exchange:
 
 cors:
   allowed-origins: http://localhost:5173
+
+receipt:
+  storage:
+    local-path: build/test-receipts  # 테스트가 사용자 폴더에 이미지를 남기지 않게 한다

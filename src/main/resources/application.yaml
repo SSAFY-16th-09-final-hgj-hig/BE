@@ -8,6 +8,11 @@ spring:
   jpa:
     open-in-view: false
 
+  servlet:
+    multipart:
+      max-file-size: 11MB  # 영수증 이미지는 10MB 까지 받고, 초과 안내는 ReceiptImageValidator 가 한다
+      max-request-size: 12MB
+
 springdoc:
   api-docs:
     path: /v3/api-docs
@@ -79,3 +84,7 @@ exchange:
     retry-delay: 2s
   kcs:
     service-key: ${KCS_SERVICE_KEY:}  # 공공데이터포털 "관세청_관세환율정보(GW)" Decoding 인증키. 비어 있으면 수집하지 않음
+
+receipt:
+  storage:
+    local-path: ${RECEIPT_STORAGE_PATH:${user.home}/.segwanbiseo/receipts}  # 영수증 이미지를 저장할 폴더
