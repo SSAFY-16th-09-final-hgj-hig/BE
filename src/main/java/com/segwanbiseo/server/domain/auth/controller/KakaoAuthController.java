@@ -6,6 +6,7 @@ import com.segwanbiseo.server.domain.auth.oauth.kakao.KakaoClient;
 import com.segwanbiseo.server.domain.auth.oauth.kakao.KakaoLoginService;
 import com.segwanbiseo.server.domain.auth.oauth.kakao.KakaoProperties;
 import com.segwanbiseo.server.domain.auth.service.AuthTokens;
+import com.segwanbiseo.server.global.exception.BaseErrorCode;
 import com.segwanbiseo.server.global.exception.GeneralException;
 import com.segwanbiseo.server.global.security.cookie.AuthCookieFactory;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,7 +34,10 @@ public class KakaoAuthController {
 
     private static final String ERROR_CANCELLED = "kakao_cancelled";
     private static final String ERROR_WITHDRAWN = "withdrawn_member";
+    private static final String ERROR_CANCEL_EXPIRED = "withdrawal_cancel_expired";
+    private static final String ERROR_NOT_WITHDRAWN = "not_withdrawn_member";
     private static final String ERROR_FAILED = "kakao_failed";
+    private static final String CANCEL_STATE_PREFIX = "cancel.";  // 콜백에서 로그인과 탈퇴 철회를 구분
 
     private final KakaoProperties kakaoProperties;
     private final KakaoClient kakaoClient;
@@ -44,15 +48,13 @@ public class KakaoAuthController {
     @Operation(summary = "카카오 로그인 시작 API", description = "카카오 로그인 화면으로 이동")
     @GetMapping("/login")
     public ResponseEntity<Void> login() {
-        if (!kakaoProperties.isConfigured()) {
-            log.warn("카카오 로그인 설정이 없어 시작할 수 없습니다.");
+        return start("");
+    }
 
-            return redirect(failureUri(ERROR_FAILED));
-        }
-
-        String state = stateCookieFactory.generateState();
-
-        return redirect(kakaoClient.authorizeUri(state), stateCookieFactory.create(state).toString());
+    @Operation(summary = "카카오 회원 탈퇴 철회 시작 API", description = "카카오 로그인으로 본인을 확인하고 30일 안이면 계정을 복구한 뒤 로그인 처리")
+    @GetMapping("/withdrawal/cancel")
+    public ResponseEntity<Void> cancelWithdrawal() {
+        return start(CANCEL_STATE_PREFIX);
     }
 
     @Operation(summary = "카카오 로그인 콜백 API", description = "카카오가 호출하는 주소, 성공하면 토큰 쿠키를 발급하고 FE로 이동")
@@ -78,7 +80,9 @@ public class KakaoAuthController {
         }
 
         try {
-            AuthTokens tokens = kakaoLoginService.login(code);
+            AuthTokens tokens = state.startsWith(CANCEL_STATE_PREFIX)  // state는 위에서 쿠키와 비교했으므로 중간에 바꿀 수 없음
+                ? kakaoLoginService.cancelWithdrawal(code)
+                : kakaoLoginService.login(code);
 
             return redirect(
                 URI.create(kakaoProperties.frontendUrl()),
@@ -88,15 +92,39 @@ public class KakaoAuthController {
             );
         }
         catch (GeneralException e) {
-            boolean withdrawn = e.getErrorCode() == AuthErrorCode.WITHDRAWN_MEMBER;
-
-            return redirect(failureUri(withdrawn ? ERROR_WITHDRAWN : ERROR_FAILED), expiredState);
+            return redirect(failureUri(toErrorParam(e.getErrorCode())), expiredState);
         }
         catch (RuntimeException e) {  // 예상하지 못한 오류도 JSON 대신 로그인 화면으로
             log.error("카카오 로그인 처리 중 오류", e);
 
             return redirect(failureUri(ERROR_FAILED), expiredState);
         }
+    }
+
+    private ResponseEntity<Void> start(String statePrefix) {
+        if (!kakaoProperties.isConfigured()) {
+            log.warn("카카오 로그인 설정이 없어 시작할 수 없습니다.");
+
+            return redirect(failureUri(ERROR_FAILED));
+        }
+
+        String state = statePrefix + stateCookieFactory.generateState();
+
+        return redirect(kakaoClient.authorizeUri(state), stateCookieFactory.create(state).toString());
+    }
+
+    private static String toErrorParam(BaseErrorCode errorCode) {
+        if (errorCode == AuthErrorCode.WITHDRAWN_MEMBER) {
+            return ERROR_WITHDRAWN;
+        }
+        if (errorCode == AuthErrorCode.WITHDRAWAL_CANCEL_EXPIRED) {
+            return ERROR_CANCEL_EXPIRED;
+        }
+        if (errorCode == AuthErrorCode.NOT_WITHDRAWN_MEMBER) {
+            return ERROR_NOT_WITHDRAWN;
+        }
+
+        return ERROR_FAILED;
     }
 
     private URI failureUri(String error) {

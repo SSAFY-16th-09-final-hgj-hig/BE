@@ -12,6 +12,7 @@ public interface AuthService {
     AuthTokens login(LoginRequest request);
     AuthTokens loginWithKakao(String providerUserId, String nickname);
     AuthTokens cancelWithdrawal(LoginRequest request);
+    AuthTokens cancelWithdrawalWithKakao(String providerUserId);
     AuthTokens reissue(String refreshToken);
 
     void logout(String refreshToken);

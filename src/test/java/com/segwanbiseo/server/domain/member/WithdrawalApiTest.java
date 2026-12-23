@@ -1,5 +1,7 @@
 package com.segwanbiseo.server.domain.member;
 
+import com.segwanbiseo.server.domain.auth.oauth.kakao.KakaoClient;
+import com.segwanbiseo.server.domain.auth.oauth.kakao.KakaoUser;
 import com.segwanbiseo.server.domain.auth.repository.RefreshTokenRepository;
 import com.segwanbiseo.server.domain.auth.service.RefreshTokenService;
 import com.segwanbiseo.server.domain.member.entity.AuthProvider;
@@ -17,23 +19,24 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @ActiveProfiles("test")
 @SpringBootTest
 @AutoConfigureMockMvc
 public class WithdrawalApiTest {
 
+    private static final String FE_URL = "http://localhost:5173";
     private static final String EMAIL = "withdraw@test.com";
     private static final String PASSWORD = "Passw0rd!";
     private static final String KAKAO_ID = "5555555555";
@@ -59,6 +62,9 @@ public class WithdrawalApiTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @MockitoSpyBean
+    private KakaoClient kakaoClient;  // 실제 카카오 서버를 부르지 않도록 fetchUser만 가짜로 대체함
+
     private Member local;
     private Member kakao;
 
@@ -70,11 +76,14 @@ public class WithdrawalApiTest {
             .nickname("테스터")
             .authProvider(AuthProvider.LOCAL)
             .build());
+
         kakao = memberRepository.save(Member.builder()
             .nickname("카카오회원")
             .authProvider(AuthProvider.KAKAO)
             .providerUserId(KAKAO_ID)
             .build());
+
+        doReturn(new KakaoUser(KAKAO_ID, "카카오회원")).when(kakaoClient).fetchUser("auth-code");
     }
 
     @AfterEach
@@ -161,6 +170,31 @@ public class WithdrawalApiTest {
         assertThat(isWithdrawn(local)).isTrue();
     }
 
+    @Test
+    void 카카오_회원은_일반_로그인으로는_복구되지_않고_철회로만_복구된다() throws Exception {
+        withdrawnDaysAgo(kakao, 1);
+
+        kakaoCallback("login-state").andExpect(redirectedUrl(FE_URL + "/login?error=withdrawn_member"));
+        assertThat(isWithdrawn(kakao)).isTrue();
+
+        String state = mockMvc.perform(get("/api/v1/auth/kakao/withdrawal/cancel"))
+            .andExpect(status().isFound())
+            .andReturn().getResponse().getCookie("oauth_state").getValue();
+        kakaoCallback(state)
+            .andExpect(redirectedUrl(FE_URL))
+            .andExpect(cookie().httpOnly("access_token", true));
+        assertThat(isWithdrawn(kakao)).isFalse();
+    }
+
+    @Test
+    void 카카오_철회도_30일이_지나면_거절된다() throws Exception {
+        withdrawnDaysAgo(kakao, 31);
+
+        kakaoCallback("cancel.state")
+            .andExpect(redirectedUrl(FE_URL + "/login?error=withdrawal_cancel_expired"))
+            .andExpect(cookie().doesNotExist("access_token"));
+    }
+
     private ResultActions withdraw(Member member, String body) throws Exception {
         return mockMvc.perform(post("/api/v1/users/me/withdrawal")
             .cookie(accessToken(member))
@@ -180,6 +214,13 @@ public class WithdrawalApiTest {
         return mockMvc.perform(post(url)
             .contentType(MediaType.APPLICATION_JSON)
             .content("{\"email\":\"%s\",\"password\":\"%s\"}".formatted(EMAIL, password)));
+    }
+
+    private ResultActions kakaoCallback(String state) throws Exception {
+        return mockMvc.perform(get("/api/v1/auth/kakao/callback")
+            .cookie(new Cookie("oauth_state", state))
+            .param("state", state)
+            .param("code", "auth-code"));
     }
 
     private Cookie accessToken(Member member) {  // 실제 JWT로 필터까지 확인

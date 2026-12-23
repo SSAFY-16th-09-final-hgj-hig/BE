@@ -10,6 +10,7 @@ public final class SecurityConstants {
         "/actuator/health",
         "/api/v1/auth/email-availability",
         "/api/v1/auth/kakao/login",
+        "/api/v1/auth/kakao/withdrawal/cancel",
         "/api/v1/auth/kakao/callback"  // state 쿠키로 요청한 브라우저인지 검증
     );
 

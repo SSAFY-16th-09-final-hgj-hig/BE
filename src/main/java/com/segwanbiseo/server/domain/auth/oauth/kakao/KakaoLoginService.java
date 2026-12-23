@@ -24,4 +24,8 @@ public class KakaoLoginService {  // 카카오 응답을 기다리는 동안 DB 
         }
     }
 
+    public AuthTokens cancelWithdrawal(String code) {
+        return authService.cancelWithdrawalWithKakao(kakaoClient.fetchUser(code).id());
+    }
+
 }

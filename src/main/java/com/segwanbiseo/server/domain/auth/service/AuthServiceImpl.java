@@ -118,6 +118,15 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Transactional  // 회원 상태 복구, Refresh Token 저장
+    public AuthTokens cancelWithdrawalWithKakao(String providerUserId) {
+        Member member = memberRepository.findByAuthProviderAndProviderUserId(AuthProvider.KAKAO, providerUserId)
+            .orElseThrow(() -> new GeneralException(AuthErrorCode.NOT_WITHDRAWN_MEMBER));  // 철회에서는 자동 가입하지 않음
+
+        return restore(member);
+    }
+
+    @Override
     @Transactional(noRollbackFor = GeneralException.class)  // 재사용 탐지(탈취 공격)로 폐기한 내용 롤백 방지
     public AuthTokens reissue(String refreshToken) {
         Member member = refreshTokenService.consume(refreshToken);
