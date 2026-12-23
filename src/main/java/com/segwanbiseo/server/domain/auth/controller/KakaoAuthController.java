@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
+import java.util.function.Function;
 
 @Slf4j
 @Tag(name = "카카오 로그인 API", description = "브라우저 이동으로 호출 (fetch, Swagger 실행 불가)")
@@ -48,13 +49,13 @@ public class KakaoAuthController {
     @Operation(summary = "카카오 로그인 시작 API", description = "카카오 로그인 화면으로 이동")
     @GetMapping("/login")
     public ResponseEntity<Void> login() {
-        return start("");
+        return start("", kakaoClient::authorizeUri);
     }
 
     @Operation(summary = "카카오 회원 탈퇴 철회 시작 API", description = "카카오 로그인으로 본인을 확인하고 30일 안이면 계정을 복구한 뒤 로그인 처리")
     @GetMapping("/withdrawal/cancel")
     public ResponseEntity<Void> cancelWithdrawal() {
-        return start(CANCEL_STATE_PREFIX);
+        return start(CANCEL_STATE_PREFIX, kakaoClient::reauthenticateUri);  // 링크만 열어도 복구되는 것 방지
     }
 
     @Operation(summary = "카카오 로그인 콜백 API", description = "카카오가 호출하는 주소, 성공하면 토큰 쿠키를 발급하고 FE로 이동")
@@ -101,7 +102,7 @@ public class KakaoAuthController {
         }
     }
 
-    private ResponseEntity<Void> start(String statePrefix) {
+    private ResponseEntity<Void> start(String statePrefix, Function<String, URI> toKakaoUri) {
         if (!kakaoProperties.isConfigured()) {
             log.warn("카카오 로그인 설정이 없어 시작할 수 없습니다.");
 
@@ -110,7 +111,7 @@ public class KakaoAuthController {
 
         String state = statePrefix + stateCookieFactory.generateState();
 
-        return redirect(kakaoClient.authorizeUri(state), stateCookieFactory.create(state).toString());
+        return redirect(toKakaoUri.apply(state), stateCookieFactory.create(state).toString());
     }
 
     private static String toErrorParam(BaseErrorCode errorCode) {

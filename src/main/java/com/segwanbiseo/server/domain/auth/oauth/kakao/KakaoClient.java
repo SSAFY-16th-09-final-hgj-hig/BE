@@ -47,6 +47,13 @@ public class KakaoClient {
             .toUri();
     }
 
+    public URI reauthenticateUri(String state) {  // 카카오에 이미 로그인되어 있어도 로그인 화면을 다시 표시
+        return UriComponentsBuilder.fromUri(authorizeUri(state))
+            .queryParam("prompt", "login")
+            .build(true)  // authorizeUri에서 이미 인코딩한 값
+            .toUri();
+    }
+
     public KakaoUser fetchUser(String code) {
         try {
             String accessToken = requestAccessToken(code);  // 회원 확인에만 쓰고 저장은 안함

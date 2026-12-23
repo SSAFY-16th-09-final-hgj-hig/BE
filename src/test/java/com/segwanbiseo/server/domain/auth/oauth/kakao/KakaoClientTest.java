@@ -49,6 +49,12 @@ class KakaoClientTest {
     }
 
     @Test
+    void 다시_로그인하는_주소는_로그인_주소에_prompt만_추가한다() {
+        assertThat(kakaoClient.reauthenticateUri("state-value"))
+            .hasToString(kakaoClient.authorizeUri("state-value") + "&prompt=login");
+    }
+
+    @Test
     void 인가_코드로_토큰을_받아_회원번호와_닉네임을_조회한다() {
         server.expect(requestTo(TOKEN_URL))
             .andExpect(method(HttpMethod.POST))
