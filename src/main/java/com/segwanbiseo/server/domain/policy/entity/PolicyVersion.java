@@ -138,11 +138,15 @@ public class PolicyVersion extends BaseTimeEntity {
      * 외부 데이터셋(GAB, Visamundi)만 근거로는 승인할 수 없다. 공식 출처에는 검증일을 기록한다.
      */
     public void approve(Long reviewerId, LocalDateTime at) {
+        approve(reviewerId, at, null);
+    }
+
+    public void approve(Long reviewerId, LocalDateTime at, String note) {
         if (reviewerId != null && at != null && status.canTransitionTo(VerificationStatus.VERIFIED)
             && sources.stream().noneMatch(PolicySource::isOfficial)) {
             throw new GeneralException(PolicyErrorCode.OFFICIAL_SOURCE_REQUIRED);
         }
-        review(VerificationStatus.VERIFIED, reviewerId, at, null);
+        review(VerificationStatus.VERIFIED, reviewerId, at, note);
         sources.stream()
             .filter(PolicySource::isOfficial)
             .forEach(source -> source.markVerified(at.toLocalDate()));
@@ -170,6 +174,18 @@ public class PolicyVersion extends BaseTimeEntity {
 
     public void expire() {
         transitionTo(VerificationStatus.EXPIRED);
+    }
+
+    /**
+     * 새 버전이 시행되기 전날로 시행을 끝낸다. 규칙은 그대로라 그 전에 입국한 여행은 계속 이 버전으로 계산한다.
+     */
+    public void closeBefore(LocalDate nextEffectiveFrom) {
+        if (status != VerificationStatus.VERIFIED) {
+            throw new GeneralException(PolicyErrorCode.INVALID_STATUS_TRANSITION);
+        }
+        LocalDate lastDay = nextEffectiveFrom.minusDays(1);
+        validatePeriod(effectiveFrom, lastDay);
+        this.effectiveTo = lastDay;
     }
 
     public List<PolicyAllowanceRule> getAllowanceRules() {

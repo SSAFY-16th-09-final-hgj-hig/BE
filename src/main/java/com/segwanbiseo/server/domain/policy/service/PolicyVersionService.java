@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 정책 버전 생성. 승인 흐름(검토 요청·승인·반려)은 관리자 API(#29)에서 PolicyVersion 의 상태 메서드로 처리한다.
+ * 정책 버전 생성. 승인 흐름(검토 요청·승인·반려)은 {@link PolicyReviewService} 가 처리한다.
  */
 @Service
 @RequiredArgsConstructor

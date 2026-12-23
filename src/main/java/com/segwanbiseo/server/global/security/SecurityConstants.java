@@ -28,6 +28,9 @@ public final class SecurityConstants {
         "/swagger-ui.html"
     );
 
+    // 관리자(ROLE_ADMIN)만 쓸 수 있는 경로
+    public static final String ADMIN_PATHS = "/api/v1/admin/**";
+
     private SecurityConstants() {  // 상수 전용 클래스라 객체 생성 방지
     }
 

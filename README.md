@@ -245,6 +245,8 @@ throw new GeneralException(MemberErrorCode.MEMBER_NOT_FOUND);
 
 운영 환경에서는 `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`(FE 주소), `FRONTEND_URL`(카카오 로그인 후 이동할 FE 주소 1개, 끝에 `/` 없이), `KCS_SERVICE_KEY`를 주입합니다. 카카오 로그인을 사용하려면 `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI`(`https://{BE 주소}/api/v1/auth/kakao/callback`)도 주입하고, 같은 콜백 주소를 카카오 앱에 등록합니다.
 
+정책 검증·승인 관리자 API(`/api/v1/admin/policies`)는 기본으로 꺼져 있습니다. 쓰려면 `POLICY_ADMIN_ENABLED=true`를 주입하고, 관리자로 쓸 회원의 `role`을 DB에서 `ROLE_ADMIN`으로 바꾼 뒤 다시 로그인합니다.
+
 ## 협업 규칙
 
 ### 브랜치 전략

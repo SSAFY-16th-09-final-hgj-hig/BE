@@ -73,6 +73,10 @@ ai:
     timeout: 30s
     daily-limit: ${AI_CHAT_DAILY_LIMIT:20}
 
+policy:
+  admin:
+    enabled: ${POLICY_ADMIN_ENABLED:false}  # 정책 검증·승인 관리자 API. 다른 나라 정책을 수집하기 전까지 꺼 둔다
+
 exchange:
   collect:
     enabled: ${EXCHANGE_COLLECT_ENABLED:true}
