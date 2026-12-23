@@ -2,7 +2,11 @@ package com.segwanbiseo.server.domain.receipt;
 
 import static com.segwanbiseo.server.global.security.AuthMemberTestSupport.loginAs;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -20,6 +24,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -32,6 +38,9 @@ import org.springframework.transaction.annotation.Transactional;
 class ReceiptApiTest {
 
     private static final String UPLOAD_URL = "/api/v1/trips/{tripId}/receipts";
+    private static final String IMAGE_URL = "/api/v1/receipts/{receiptId}/image";
+    private static final String RECEIPT_URL = "/api/v1/receipts/{receiptId}";
+    private static final String IMG_ACCEPT = "image/avif,image/webp,image/*,*/*;q=0.8";  // <img> 태그가 보내는 Accept
     private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 1, 2, 3};
 
     @Autowired
@@ -44,6 +53,7 @@ class ReceiptApiTest {
     private ReceiptImageStorage receiptImageStorage;
 
     private Member me;
+    private Member other;
     private Trip myTrip;
     private Trip otherTrip;
 
@@ -51,7 +61,8 @@ class ReceiptApiTest {
     void setUp() {
         me = saveMember("me@test.com", "규진");
         myTrip = saveTrip(me);
-        otherTrip = saveTrip(saveMember("other@test.com", "남"));
+        other = saveMember("other@test.com", "남");
+        otherTrip = saveTrip(other);
     }
 
     @Test
@@ -100,6 +111,104 @@ class ReceiptApiTest {
         mockMvc.perform(multipart(UPLOAD_URL, myTrip.getId()).file(jpeg("a.jpg", "image/jpeg")))
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.code").value("COMMON_401"));
+    }
+
+    @Test
+    void 영수증_목록을_최근에_올린_순서로_조회한다() throws Exception {
+        Long first = upload("first.jpg", "image/jpeg");
+        Long second = upload("second.jpg", "image/jpeg");
+
+        mockMvc.perform(get(UPLOAD_URL, myTrip.getId()).with(loginAs(me)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.result.length()").value(2))
+            .andExpect(jsonPath("$.result[0].receiptId").value(second))
+            .andExpect(jsonPath("$.result[1].receiptId").value(first))
+            .andExpect(jsonPath("$.result[1].originalFilename").value("first.jpg"))
+            .andExpect(jsonPath("$.result[1].status").value("UPLOADED"))
+            .andExpect(jsonPath("$.result[1].createdAt").isNotEmpty())
+            .andExpect(jsonPath("$.result[1].s3Key").doesNotExist());  // 저장 위치는 노출하지 않는다
+    }
+
+    @Test
+    void 다른_회원의_여행이면_목록을_조회할_수_없다() throws Exception {
+        mockMvc.perform(get(UPLOAD_URL, otherTrip.getId()).with(loginAs(me)))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("TRIP_404"));
+    }
+
+    @Test
+    void 원본_이미지를_판별한_형식으로_반환한다() throws Exception {
+        Long receiptId = upload("a.png", "text/html");
+
+        mockMvc.perform(get(IMAGE_URL, receiptId).with(loginAs(me))
+                .header(HttpHeaders.ACCEPT, IMG_ACCEPT))
+            .andExpect(status().isOk())
+            .andExpect(content().contentType(MediaType.IMAGE_JPEG))
+            .andExpect(content().bytes(JPEG))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+
+        // Swagger 는 Accept 로 application/json 을 보낸다
+        mockMvc.perform(get(IMAGE_URL, receiptId).with(loginAs(me)).accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isOk())
+            .andExpect(content().contentType(MediaType.IMAGE_JPEG));
+    }
+
+    @Test
+    void 다른_회원의_이미지는_조회할_수_없다() throws Exception {
+        Long receiptId = upload("a.jpg", "image/jpeg");
+
+        mockMvc.perform(get(IMAGE_URL, receiptId).with(loginAs(other)).header(HttpHeaders.ACCEPT, IMG_ACCEPT))
+            .andExpect(status().isNotFound())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.code").value("RECEIPT_404"));
+        mockMvc.perform(get(IMAGE_URL, receiptId))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 삭제한_영수증은_목록과_이미지에서_조회되지_않는다() throws Exception {
+        Long receiptId = upload("a.jpg", "image/jpeg");
+
+        mockMvc.perform(delete(RECEIPT_URL, receiptId).with(loginAs(me))).andExpect(status().isOk());
+
+        assertDeleted(receiptId);
+        mockMvc.perform(get(UPLOAD_URL, myTrip.getId()).with(loginAs(me)))
+            .andExpect(jsonPath("$.result.length()").value(0));
+        mockMvc.perform(delete(RECEIPT_URL, receiptId).with(loginAs(me))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 확정한_영수증은_삭제할_수_없다() throws Exception {
+        Long receiptId = upload("a.jpg", "image/jpeg");
+        em.find(Receipt.class, receiptId).confirm();
+
+        mockMvc.perform(delete(RECEIPT_URL, receiptId).with(loginAs(me)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("RECEIPT_409"));
+    }
+
+    @Test
+    void 다른_회원의_영수증은_삭제할_수_없다() throws Exception {
+        Long receiptId = upload("a.jpg", "image/jpeg");
+
+        mockMvc.perform(delete(RECEIPT_URL, receiptId).with(loginAs(other)))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("RECEIPT_404"));
+        assertThat(em.find(Receipt.class, receiptId).isDeleted()).isFalse();
+    }
+
+    @Test
+    void 여행을_삭제하면_영수증도_함께_삭제된다() throws Exception {
+        Long receiptId = upload("a.jpg", "image/jpeg");
+
+        mockMvc.perform(delete("/api/v1/trips/{tripId}", myTrip.getId()).with(loginAs(me))).andExpect(status().isOk());
+
+        assertDeleted(receiptId);
+    }
+
+    private void assertDeleted(Long receiptId) throws Exception {
+        assertThat(em.find(Receipt.class, receiptId).isDeleted()).isTrue();
+        mockMvc.perform(get(IMAGE_URL, receiptId).with(loginAs(me))).andExpect(status().isNotFound());
     }
 
     private Long upload(String filename, String contentType) throws Exception {

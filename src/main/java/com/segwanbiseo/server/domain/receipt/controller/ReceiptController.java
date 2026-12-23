@@ -1,6 +1,8 @@
 package com.segwanbiseo.server.domain.receipt.controller;
 
 import com.segwanbiseo.server.domain.receipt.dto.response.ReceiptIdResponse;
+import com.segwanbiseo.server.domain.receipt.dto.response.ReceiptSummaryResponse;
+import com.segwanbiseo.server.domain.receipt.service.ReceiptImage;
 import com.segwanbiseo.server.domain.receipt.service.ReceiptService;
 import com.segwanbiseo.server.global.common.response.ApiResponse;
 import com.segwanbiseo.server.global.security.AuthMember;
@@ -9,13 +11,18 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 @Tag(name = "영수증 API", description = "영수증 이미지 업로드·조회·삭제 API")
 @RestController
@@ -33,6 +40,38 @@ public class ReceiptController {
         @Parameter(description = "영수증 이미지") @RequestPart("image") MultipartFile image
     ) {
         return ApiResponse.success(receiptService.uploadReceipt(authMember.memberId(), tripId, image));
+    }
+
+    @Operation(summary = "여행의 영수증 목록 조회 API", description = "최근에 올린 영수증부터 반환합니다.")
+    @GetMapping("/trips/{tripId}/receipts")
+    public ApiResponse<List<ReceiptSummaryResponse>> getReceipts(
+        @AuthenticationPrincipal AuthMember authMember,
+        @Parameter(description = "여행 id") @PathVariable("tripId") Long tripId
+    ) {
+        return ApiResponse.success(receiptService.getReceipts(authMember.memberId(), tripId));
+    }
+
+    @Operation(summary = "영수증 원본 이미지 조회 API", description = "성공하면 JSON 이 아니라 이미지를 그대로 반환합니다.")
+    @GetMapping("/receipts/{receiptId}/image")
+    public ResponseEntity<byte[]> getReceiptImage(
+        @AuthenticationPrincipal AuthMember authMember,
+        @Parameter(description = "영수증 id") @PathVariable("receiptId") Long receiptId
+    ) {
+        ReceiptImage image = receiptService.getReceiptImage(authMember.memberId(), receiptId);
+
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(image.contentType()))
+            .body(image.content());
+    }
+
+    @Operation(summary = "영수증 삭제 API", description = "품목으로 확정하기 전의 영수증만 삭제할 수 있습니다.")
+    @DeleteMapping("/receipts/{receiptId}")
+    public ApiResponse<Void> deleteReceipt(
+        @AuthenticationPrincipal AuthMember authMember,
+        @Parameter(description = "영수증 id") @PathVariable("receiptId") Long receiptId
+    ) {
+        receiptService.deleteReceipt(authMember.memberId(), receiptId);
+        return ApiResponse.success();
     }
 
 }

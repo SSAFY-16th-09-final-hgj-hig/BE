@@ -4,6 +4,8 @@ import com.segwanbiseo.server.domain.item.entity.PurchaseItem;
 import com.segwanbiseo.server.domain.item.repository.PurchaseItemRepository;
 import com.segwanbiseo.server.domain.member.entity.Member;
 import com.segwanbiseo.server.domain.member.repository.MemberRepository;
+import com.segwanbiseo.server.domain.receipt.entity.Receipt;
+import com.segwanbiseo.server.domain.receipt.repository.ReceiptRepository;
 import com.segwanbiseo.server.domain.trip.dto.request.TripCreateRequest;
 import com.segwanbiseo.server.domain.trip.dto.request.TripStatusFilter;
 import com.segwanbiseo.server.domain.trip.dto.request.TripUpdateRequest;
@@ -41,6 +43,7 @@ public class TripServiceImpl implements TripService {
     private final TripCountryRepository tripCountryRepository;
     private final PurchaseItemRepository purchaseItemRepository;
     private final MemberRepository memberRepository;
+    private final ReceiptRepository receiptRepository;
     private final TripMapper tripMapper;
 
     @Override
@@ -98,14 +101,14 @@ public class TripServiceImpl implements TripService {
         return tripMapper.toTripIdResponse(trip);
     }
 
-    @Override
-    @Transactional
     public void deleteTrip(Long memberId, Long tripId) {
         Trip trip = tripReader.getMyTrip(memberId, tripId);
         trip.delete();
-        // 하위 구매 품목도 함께 soft delete (영수증은 영수증 기능 구현 시 연결)
+        // 하위 구매 품목과 영수증도 함께 soft delete
         purchaseItemRepository.findAllByTripIdAndDeletedAtIsNull(tripId)
             .forEach(PurchaseItem::delete);
+        receiptRepository.findAllByTripIdAndDeletedAtIsNullOrderByIdDesc(tripId)
+            .forEach(Receipt::delete);
     }
 
     private void validatePeriod(LocalDate departureDate, LocalDate returnDate) {
