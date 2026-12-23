@@ -5,6 +5,7 @@ import com.segwanbiseo.server.domain.recipient.entity.Recipient;
 import com.segwanbiseo.server.domain.recipient.exception.RecipientErrorCode;
 import com.segwanbiseo.server.domain.recipient.repository.RecipientRepository;
 import com.segwanbiseo.server.global.exception.GeneralException;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -23,6 +24,13 @@ public class RecipientReader {
     public Recipient getMyRecipient(Long memberId, Long recipientId) {
         return recipientRepository.findByIdAndMemberIdAndDeletedAtIsNull(recipientId, memberId)
             .orElseThrow(() -> new GeneralException(RecipientErrorCode.RECIPIENT_NOT_FOUND));
+    }
+
+    /**
+     * 본인 수취자가 아직 없으면 비어 있다 (조회 API 용)
+     */
+    public Optional<Recipient> findSelf(Long memberId) {
+        return recipientRepository.findByMemberIdAndIsSelfTrueAndDeletedAtIsNull(memberId);
     }
 
     /**

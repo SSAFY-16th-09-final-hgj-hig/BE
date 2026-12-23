@@ -62,7 +62,11 @@ public class PolicyReader {
      */
     public Optional<PolicySnapshot> findApplicableSnapshot(String jurisdictionCode, LocalDate date) {
         return findApplicableVersion(jurisdictionCode, date)
-            .map(version -> snapshotMapper.toSnapshot(version, memberCountries(version.getJurisdiction())));
+            .map(this::toSnapshot);
+    }
+
+    public PolicySnapshot toSnapshot(PolicyVersion version) {
+        return snapshotMapper.toSnapshot(version, memberCountries(version.getJurisdiction()));
     }
 
     /**

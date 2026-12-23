@@ -82,8 +82,17 @@ public class TripTravelerService {
      * 계산 엔진 입력. 저장하지 않았으면 기본값으로 만든다.
      */
     public TravelerConditions getConditions(Long memberId, Long tripId) {
+        return getEntry(memberId, tripId).conditions();
+    }
+
+    /**
+     * 입국 1건: 계산 엔진 입력과 정책·환율의 기준일
+     */
+    public TripEntry getEntry(Long memberId, Long tripId) {
         Trip trip = tripReader.getMyTrip(memberId, tripId);
-        return TravelerConditionsFactory.create(trip, profileOf(trip));
+        TravelerProfile profile = profileOf(trip);
+        return new TripEntry(trip, TravelerConditionsFactory.create(trip, profile),
+            TravelerConditionsFactory.entryDate(trip, profile));
     }
 
     private TravelerProfile profileOf(Trip trip) {
