@@ -151,7 +151,7 @@ public class TaxCalculator {
 
         List<ItemAssessment> assessments = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
-            assessments.add(assess(items.get(i), unitsByLine.get(i), taxes.get(i)));
+            assessments.add(assess(items.get(i), unitsByLine.get(i), taxes.get(i), components));
         }
 
         List<ScenarioTax> scenarios = new ArrayList<>();
@@ -312,7 +312,8 @@ public class TaxCalculator {
         return perUnit == null ? null : perUnit.multiply(count);
     }
 
-    private static ItemAssessment assess(TaxableItem item, List<AllocationUnit> units, LineTax tax) {
+    private ItemAssessment assess(TaxableItem item, List<AllocationUnit> units, LineTax tax,
+                                  List<List<TaxStep>> components) {
         BigDecimal quantity = BigDecimal.valueOf(item.quantity());
         BigDecimal exempt = units.stream().map(AllocationUnit::exempt).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal taxed = units.stream().map(AllocationUnit::taxable).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -321,7 +322,9 @@ public class TaxCalculator {
             Decimals.report(item.taxValue().multiply(Decimals.div(exempt, quantity))),
             Decimals.report(item.taxValue().multiply(Decimals.div(taxed, quantity))),
             Decimals.report(item.limitValue().multiply(Decimals.div(taxed, quantity))),
-            rules, report(tax.components()), Decimals.report(tax.total()));
+            rules, report(tax.components()), Decimals.report(tax.total()),
+            taxed.signum() == 0 ? List.of()
+                : stepEngine.applicableSteps(components, taxableBase(item, units)));
     }
 
     private static Map<String, BigDecimal> report(Map<String, BigDecimal> components) {

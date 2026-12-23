@@ -37,14 +37,22 @@ public class ExchangeRateService {
      * @param jurisdictionCode 계산 관할 (예: KR). null 이면 공식 여부를 따지지 않는다
      */
     public RateQuote quote(String fromCurrency, String toCurrency, LocalDate date, String jurisdictionCode) {
+        return findQuote(fromCurrency, toCurrency, date, jurisdictionCode)
+            .orElseThrow(() -> new GeneralException(ExchangeErrorCode.EXCHANGE_RATE_NOT_FOUND));
+    }
+
+    /**
+     * 환율이 없는 통화를 오류로 다루지 않을 때 쓴다 (세액 계산에서 그 품목만 제외)
+     */
+    public Optional<RateQuote> findQuote(String fromCurrency, String toCurrency, LocalDate date,
+                                         String jurisdictionCode) {
         if (fromCurrency.equals(toCurrency)) {
-            return RateQuote.identity(fromCurrency, date);
+            return Optional.of(RateQuote.identity(fromCurrency, date));
         }
         return sourcesInPriority(jurisdictionCode).stream()
             .map(source -> quoteFrom(source, fromCurrency, toCurrency, date, jurisdictionCode))
             .flatMap(Optional::stream)
-            .findFirst()
-            .orElseThrow(() -> new GeneralException(ExchangeErrorCode.EXCHANGE_RATE_NOT_FOUND));
+            .findFirst();
     }
 
     private List<RateSource> sourcesInPriority(String jurisdictionCode) {
