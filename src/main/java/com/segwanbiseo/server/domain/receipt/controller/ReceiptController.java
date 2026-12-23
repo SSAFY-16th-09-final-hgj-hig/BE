@@ -74,6 +74,16 @@ public class ReceiptController {
             .body(image.content());
     }
 
+    @Operation(summary = "영수증 인식 재시도 API", description = "인식에 실패한 영수증을 최대 3번까지 다시 인식합니다.")
+    @PostMapping("/receipts/{receiptId}/retry")
+    public ApiResponse<Void> retryReceipt(
+        @AuthenticationPrincipal AuthMember authMember,
+        @Parameter(description = "영수증 id") @PathVariable("receiptId") Long receiptId
+    ) {
+        receiptService.retryReceipt(authMember.memberId(), receiptId);
+        return ApiResponse.success();
+    }
+
     @Operation(summary = "영수증 삭제 API", description = "품목으로 확정하기 전의 영수증만 삭제할 수 있습니다.")
     @DeleteMapping("/receipts/{receiptId}")
     public ApiResponse<Void> deleteReceipt(

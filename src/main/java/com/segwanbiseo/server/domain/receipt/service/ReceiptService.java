@@ -17,6 +17,8 @@ public interface ReceiptService {  // 모든 메서드는 로그인 회원 ID를
 
     ReceiptImage getReceiptImage(Long memberId, Long receiptId);
 
+    void retryReceipt(Long memberId, Long receiptId);
+
     void deleteReceipt(Long memberId, Long receiptId);
 
 }

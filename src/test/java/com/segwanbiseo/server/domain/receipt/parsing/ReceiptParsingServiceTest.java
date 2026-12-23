@@ -19,6 +19,7 @@ import com.segwanbiseo.server.domain.receipt.entity.ReceiptStatus;
 import com.segwanbiseo.server.domain.receipt.exception.ReceiptErrorCode;
 import com.segwanbiseo.server.domain.receipt.repository.ReceiptDraftItemRepository;
 import com.segwanbiseo.server.domain.receipt.repository.ReceiptRepository;
+import com.segwanbiseo.server.domain.receipt.service.ReceiptService;
 import com.segwanbiseo.server.domain.receipt.storage.ReceiptImageStorage;
 import com.segwanbiseo.server.domain.trip.entity.Trip;
 import com.segwanbiseo.server.domain.trip.repository.TripRepository;
@@ -28,6 +29,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,6 +55,9 @@ class ReceiptParsingServiceTest {
 
     @Autowired
     private ReceiptParsingService parsingService;
+
+    @Autowired
+    private ReceiptService receiptService;
 
     @Autowired
     private MemberRepository memberRepository;
@@ -131,6 +136,20 @@ class ReceiptParsingServiceTest {
             assertThat(receipt().getRetryCount()).isEqualTo(count);
         }
         assertRetryRejected(member.getId(), ReceiptErrorCode.RETRY_LIMIT_EXCEEDED);
+    }
+
+    @Test
+    void 다시_시도하면_상태를_커밋한_뒤_다른_스레드에서_인식한다() {
+        given(receiptParser.parse(any(), any())).willThrow(new IllegalStateException()).willReturn(PARSED);
+        parsingService.start(receiptId);
+        willAnswer(invocation -> {  // 커밋 전에 시작하면 다른 스레드에는 아직 FAILED 로 보여 인식하지 않는다
+            CompletableFuture.runAsync(invocation.getArgument(0, Runnable.class)).join();
+            return null;
+        }).given(executor).execute(any());
+
+        receiptService.retryReceipt(member.getId(), receiptId);
+
+        assertThat(receipt().getStatus()).isEqualTo(ReceiptStatus.READY);
     }
 
     @Test

@@ -103,6 +103,11 @@ public class ReceiptServiceImpl implements ReceiptService {
         return new ReceiptImage(receipt.getContentType(), receiptImageStorage.load(receipt.getS3Key()));
     }
 
+    @Override  // PARSING 상태가 먼저 커밋된 뒤 인식이 시작되도록 @Transactional 제외
+    public void retryReceipt(Long memberId, Long receiptId) {
+        receiptParsingService.retry(memberId, receiptId);
+    }
+
     @Override
     @Transactional
     public void deleteReceipt(Long memberId, Long receiptId) {

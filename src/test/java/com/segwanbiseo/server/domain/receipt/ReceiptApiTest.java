@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -209,6 +210,17 @@ class ReceiptApiTest {
         mockMvc.perform(get(RECEIPT_URL, receiptId).with(loginAs(me)))
             .andExpect(status().isNotFound())
             .andExpect(jsonPath("$.code").value("RECEIPT_404"));
+    }
+
+    @Test
+    void 인식을_끈_환경에서_다시_시도하면_503을_반환한다() throws Exception {
+        Long receiptId = upload("a.jpg", "image/jpeg");
+
+        mockMvc.perform(post(RECEIPT_URL + "/retry", receiptId).with(loginAs(me)))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.code").value("RECEIPT_503"));
+        mockMvc.perform(post(RECEIPT_URL + "/retry", receiptId))
+            .andExpect(status().isUnauthorized());
     }
 
     @Test
