@@ -95,6 +95,10 @@ public class Member extends BaseTimeEntity {
         }
     }
 
+    public void changePassword(String passwordHash) {  // 평문이 아닌 해시만 받음
+        this.passwordHash = passwordHash;
+    }
+
     public void withdraw() {
         this.status = MemberStatus.WITHDRAWN;
         this.withdrawnAt = LocalDateTime.now();
