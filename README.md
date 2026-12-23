@@ -26,6 +26,7 @@ cp .env.example .env
 - `JWT_SECRET`: JWT 서명 키 (Base64, 32바이트 이상). 비어 있으면 서버가 시작되지 않습니다.
     - Mac: `openssl rand -base64 32`
     - Windows(cmd): `"C:\Program Files\Git\usr\bin\openssl.exe" rand -base64 32`
+- `KCS_SERVICE_KEY`: 관세청 과세환율 수집용 공공데이터포털 인증키 (선택). [관세청_관세환율정보(GW)](https://www.data.go.kr/data/15101230/openapi.do)에서 활용신청 후 **Decoding** 키를 넣습니다. 비어 있으면 환율 수집을 건너뜁니다.
 
 ### 2. MySQL 실행
 
@@ -54,6 +55,8 @@ RAG는 기본으로 꺼져 있어, 쓰지 않으면 아래 설정과 PGVector �
 
 3. 서버를 실행하면 `src/main/resources/rag/regulations`의 규정 문서 중 바뀐 것만 색인합니다.
 
+AI 질의(`POST /api/v1/ai/chat`)도 RAG를 켜야 동작하며, 꺼져 있으면 `503`을 반환합니다. 하루 질문 한도와 모델은 `.env`의 `AI_CHAT_DAILY_LIMIT`, `AI_CHAT_MODEL`로 바꿀 수 있습니다.
+
 ## 테스트
 
 ```bash
@@ -76,7 +79,7 @@ RAG는 기본으로 꺼져 있어, 쓰지 않으면 아래 설정과 PGVector �
 - OpenAPI JSON: `http://localhost:8080/v3/api-docs`
 - Health Check: `http://localhost:8080/api/v1/health` (서버 상태), `http://localhost:8080/actuator/health` (DB 연결 포함)
 
-컨트롤러에는 `@Tag`, `@Operation`을 붙여 문서를 작성합니다. JWT가 필요한 API는 Swagger 우측 상단 **Authorize** 버튼에 토큰을 넣어 테스트할 수 있습니다.
+컨트롤러에는 `@Tag`, `@Operation`을 붙여 문서를 작성합니다. 로그인이 필요한 API는 Swagger에서 로그인 API를 먼저 실행하면 인증 쿠키가 저장되어 바로 테스트할 수 있습니다.
 
 ## 프로젝트 구조
 
@@ -239,7 +242,7 @@ throw new GeneralException(MemberErrorCode.MEMBER_NOT_FOUND);
 | `test` | H2 (MySQL 모드) | create-drop |
 | `prod` | MySQL | validate |
 
-운영 환경에서는 `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`를 주입합니다.
+운영 환경에서는 `SPRING_PROFILES_ACTIVE=prod`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`(FE 주소), `KCS_SERVICE_KEY`를 주입합니다.
 
 ## 협업 규칙
 

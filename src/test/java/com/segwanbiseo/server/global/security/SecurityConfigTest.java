@@ -3,6 +3,7 @@ package com.segwanbiseo.server.global.security;
 import com.segwanbiseo.server.domain.member.entity.Role;
 import com.segwanbiseo.server.global.exception.ErrorCode;
 import com.segwanbiseo.server.global.security.jwt.JwtProvider;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -66,7 +67,7 @@ class SecurityConfigTest {  // SecurityConfig의 기본 거부(deny by default) 
         String token = jwtProvider.createAccessToken(1L, Role.ROLE_USER);
 
         mockMvc.perform(get("/api/v1/boards")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .cookie(new Cookie("access_token", token)))
             .andExpect(status().isOk());
     }
 
@@ -75,15 +76,23 @@ class SecurityConfigTest {  // SecurityConfig의 기본 거부(deny by default) 
         String token = jwtProvider.createAccessToken(1L, Role.ROLE_USER) + "tampered";
 
         expectUnauthorized(mockMvc.perform(get("/api/v1/boards")
+            .cookie(new Cookie("access_token", token))));
+    }
+
+    @Test
+    void Authorization_헤더로_보낸_토큰은_인정하지_않는다() throws Exception {
+        String token = jwtProvider.createAccessToken(1L, Role.ROLE_USER);
+
+        expectUnauthorized(mockMvc.perform(get("/api/v1/boards")
             .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)));
     }
 
     @Test
-    void Bearer_접두사가_없으면_토큰으로_인정하지_않는다() throws Exception {
+    void 다른_이름의_쿠키로_보낸_토큰은_인정하지_않는다() throws Exception {
         String token = jwtProvider.createAccessToken(1L, Role.ROLE_USER);
 
         expectUnauthorized(mockMvc.perform(get("/api/v1/boards")
-            .header(HttpHeaders.AUTHORIZATION, token)));
+            .cookie(new Cookie("refresh_token", token))));
     }
 
     @Test

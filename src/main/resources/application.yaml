@@ -54,3 +54,23 @@ rag:
     top-k: 5
     similarity-threshold: 0.6  # gemini-embedding-2 측정값 기준. 모델마다 점수 분포가 달라 바꾸면 ragEval 로 다시 정한다
     stale-after-months: 6
+
+ai:
+  chat:
+    model: ${AI_CHAT_MODEL:gpt-6-luna}  # GMS 의 OpenAI 텍스트 모델 (Responses API)
+    reasoning-effort: low
+    max-output-tokens: 2000  # 생각하는 데 쓰는 토큰도 포함된다
+    timeout: 30s
+    daily-limit: ${AI_CHAT_DAILY_LIMIT:20}
+
+exchange:
+  collect:
+    enabled: ${EXCHANGE_COLLECT_ENABLED:true}
+    cron: "0 10 6 * * *"  # 매일 06:10, 현재 주를 다시 받아 정정 고시 반영
+    zone: Asia/Seoul
+    initial-weeks: 12  # 저장된 환율이 없을 때 채울 과거 주 수
+    max-backfill: 26
+    max-retries: 3
+    retry-delay: 2s
+  kcs:
+    service-key: ${KCS_SERVICE_KEY:}  # 공공데이터포털 "관세청_관세환율정보(GW)" Decoding 인증키. 비어 있으면 수집하지 않음
