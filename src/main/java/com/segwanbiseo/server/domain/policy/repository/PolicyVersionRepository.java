@@ -27,6 +27,8 @@ public interface PolicyVersionRepository extends JpaRepository<PolicyVersion, Lo
                                       @Param("status") VerificationStatus status,
                                       @Param("date") LocalDate date);
 
+    boolean existsBySeedKey(String seedKey);
+
     @Query("select coalesce(max(v.versionNo), 0) from PolicyVersion v where v.jurisdiction = :jurisdiction")
     int findMaxVersionNo(@Param("jurisdiction") CustomsJurisdiction jurisdiction);
 }

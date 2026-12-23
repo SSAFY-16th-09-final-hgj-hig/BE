@@ -41,8 +41,10 @@ import lombok.NoArgsConstructor;
 @Entity
 @Table(
     name = "policy_version",
-    uniqueConstraints = @UniqueConstraint(name = "uk_policy_version_jurisdiction_no",
-        columnNames = {"jurisdiction_id", "version_no"}),
+    uniqueConstraints = {
+        @UniqueConstraint(name = "uk_policy_version_jurisdiction_no", columnNames = {"jurisdiction_id", "version_no"}),
+        @UniqueConstraint(name = "uk_policy_version_seed_key", columnNames = "seed_key")
+    },
     indexes = @Index(name = "idx_policy_version_lookup", columnList = "jurisdiction_id, status, effective_from")
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -76,7 +78,11 @@ public class PolicyVersion extends BaseTimeEntity {
     @Column(nullable = false, columnDefinition = "varchar(30)")
     private DeductionOrder deductionOrder;
 
-    // 승인·반려한 관리자 회원 ID
+    // 코드로 등록한 정책의 키 (예: KR-2026-04). 관리자가 만든 버전은 NULL. 같은 정책을 두 번 등록하지 않게 한다
+    @Column(length = 50)
+    private String seedKey;
+
+    // 승인·반려한 관리자 회원 ID (코드로 등록해 승인된 버전은 NULL)
     private Long reviewedBy;
 
     private LocalDateTime reviewedAt;
@@ -140,6 +146,22 @@ public class PolicyVersion extends BaseTimeEntity {
         sources.stream()
             .filter(PolicySource::isOfficial)
             .forEach(source -> source.markVerified(at.toLocalDate()));
+    }
+
+    /**
+     * 코드로 등록한 정책의 승인. 관리자 대신 코드 리뷰에서 공식 원문 대조를 확인한 데이터에만 쓴다.
+     *
+     * @param verifiedOn 원문과 대조한 날
+     */
+    public void approveSeed(String seedKey, LocalDate verifiedOn, LocalDateTime at, String note) {
+        if (sources.stream().noneMatch(PolicySource::isOfficial)) {
+            throw new GeneralException(PolicyErrorCode.OFFICIAL_SOURCE_REQUIRED);
+        }
+        transitionTo(VerificationStatus.VERIFIED);
+        this.seedKey = seedKey;
+        this.reviewedAt = at;
+        this.reviewNote = note;
+        sources.stream().filter(PolicySource::isOfficial).forEach(source -> source.markVerified(verifiedOn));
     }
 
     public void reject(Long reviewerId, LocalDateTime at, String note) {

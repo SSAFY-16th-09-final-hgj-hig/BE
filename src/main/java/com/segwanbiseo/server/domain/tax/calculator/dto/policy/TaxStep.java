@@ -18,6 +18,8 @@ import java.util.List;
  * @param amountPerUnit PER_UNIT 단위당 금액 (세금 통화)
  * @param unitBasis     PER_UNIT 측정값 종류
  * @param perQuantity   PER_UNIT 측정 단위 크기 (예: 리터당이면 VOLUME_ML 에 1000)
+ * @param maxUnitValue  이 단계를 쓸 수 있는 물품 1개 가격의 상한 (세금 통화, 이하). 넘으면 계산하지 않고 판정 불가로 남긴다
+ *                      (예: 한국 간이세율은 1개 1,000만 원까지). 없으면 null
  */
 public record TaxStep(
     String component,
@@ -30,7 +32,8 @@ public record TaxStep(
     TierScope tierScope,
     BigDecimal amountPerUnit,
     MeasureBasis unitBasis,
-    BigDecimal perQuantity
+    BigDecimal perQuantity,
+    BigDecimal maxUnitValue
 ) {
 
     public static final String BASE = "BASE";
@@ -39,6 +42,18 @@ public record TaxStep(
         baseRefs = baseRefs == null || baseRefs.isEmpty() ? List.of(BASE) : List.copyOf(baseRefs);
         tiers = tiers == null ? List.of() : List.copyOf(tiers);
         tierScope = tierScope == null ? TierScope.TRAVELER : tierScope;
+    }
+
+    public TaxStep(String component, int order, ItemSelector selector, TaxStepType type, List<String> baseRefs,
+                   BigDecimal rate, List<TaxTier> tiers, TierScope tierScope, BigDecimal amountPerUnit,
+                   MeasureBasis unitBasis, BigDecimal perQuantity) {
+        this(component, order, selector, type, baseRefs, rate, tiers, tierScope, amountPerUnit, unitBasis,
+            perQuantity, null);
+    }
+
+    public TaxStep withMaxUnitValue(BigDecimal value) {
+        return new TaxStep(component, order, selector, type, baseRefs, rate, tiers, tierScope, amountPerUnit,
+            unitBasis, perQuantity, value);
     }
 
     public static TaxStep rate(String component, int order, ItemSelector selector, BigDecimal rate,

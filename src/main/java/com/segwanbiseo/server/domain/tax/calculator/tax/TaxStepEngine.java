@@ -72,8 +72,9 @@ public class TaxStepEngine {
                            Map<String, BigDecimal> reductions) {
         Map<String, BigDecimal> amounts = new LinkedHashMap<>();
         Set<String> missing = new LinkedHashSet<>();
+        Set<String> overLimit = new LinkedHashSet<>();
         if (base.isEmpty()) {
-            return new LineTax(amounts, false, missing);
+            return new LineTax(amounts, false, missing, overLimit);
         }
         boolean applied = false;
         for (List<TaxStep> candidates : components) {
@@ -82,6 +83,10 @@ public class TaxStepEngine {
                 continue;
             }
             applied = true;
+            if (exceedsMaxUnitValue(step, base.item())) {
+                overLimit.add(step.component());
+                continue;
+            }
             BigDecimal stepBase = BigDecimal.ZERO;
             for (String ref : step.baseRefs()) {
                 stepBase = stepBase.add(TaxStep.BASE.equals(ref)
@@ -96,7 +101,7 @@ public class TaxStepEngine {
                 amount.subtract(reductions.getOrDefault(step.component(), BigDecimal.ZERO)), BigDecimal.ZERO);
             amounts.put(step.component(), roundComponent(reduced, rounding));
         }
-        return new LineTax(amounts, !applied, missing);
+        return new LineTax(amounts, !applied, missing, overLimit);
     }
 
     /**
@@ -104,6 +109,14 @@ public class TaxStepEngine {
      */
     public List<TaxStep> applicableSteps(List<List<TaxStep>> components, TaxBase base) {
         return components.stream().map(candidates -> select(candidates, base)).filter(Objects::nonNull).toList();
+    }
+
+    /**
+     * 공제 후 금액이 아니라 물품 1개의 전체 가격으로 판단한다
+     */
+    private static boolean exceedsMaxUnitValue(TaxStep step, TaxableItem item) {
+        return step.maxUnitValue() != null && item.taxValue()
+            .compareTo(step.maxUnitValue().multiply(BigDecimal.valueOf(item.quantity()))) > 0;
     }
 
     private static BigDecimal roundComponent(BigDecimal amount, RoundingRule rounding) {

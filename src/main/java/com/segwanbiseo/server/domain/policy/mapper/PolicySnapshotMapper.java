@@ -95,7 +95,7 @@ public class PolicySnapshotMapper {
         List<TaxTier> tiers = step.getTiers().stream().map(this::toTier).toList();
         return new TaxStep(step.getComponent(), step.getStepOrder(), toSelector(step.getSelector()), step.getType(),
             step.getBaseRefs(), step.getRate(), tiers, step.getTierScope(), step.getAmountPerUnit(),
-            step.getUnitBasis(), step.getPerQuantity());
+            step.getUnitBasis(), step.getPerQuantity(), step.getMaxUnitValue());
     }
 
     private TaxTier toTier(PolicyTaxTier tier) {
@@ -164,6 +164,7 @@ public class PolicySnapshotMapper {
             .amountPerUnit(source.amountPerUnit())
             .unitBasis(source.unitBasis())
             .perQuantity(source.perQuantity())
+            .maxUnitValue(source.maxUnitValue())
             .build();
         version.addTaxStep(step);
         source.tiers().forEach(tier -> step.addTier(tier.upTo(), tier.rate()));

@@ -160,6 +160,8 @@ class PolicyValidator {
                 case PER_UNIT -> require(errors, step.amountPerUnit() != null && step.unitBasis() != null
                     && step.perQuantity() != null && step.perQuantity().signum() > 0, name + ": 단위당 정액 설정이 없습니다.");
             }
+            require(errors, step.maxUnitValue() == null || step.maxUnitValue().signum() > 0,
+                name + ": 물품 1개 가격 상한은 0보다 커야 합니다.");
             for (String ref : step.baseRefs()) {
                 Integer refOrder = componentOrders.get(ref);
                 require(errors, TaxStep.BASE.equals(ref) || (refOrder != null && refOrder < step.order()),

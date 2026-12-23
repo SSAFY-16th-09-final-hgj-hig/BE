@@ -29,8 +29,8 @@ public enum ItemSubcategory {
     BEER(ItemCategory.LIQUOR, null, "맥주"),
     OTHER_LIQUOR(ItemCategory.LIQUOR, null, "기타 주류"),
     FRUIT_WINE(ItemCategory.LIQUOR, OTHER_LIQUOR, "과실주 (사과주·배주 등, 와인 제외)"),
-    SAKE(ItemCategory.LIQUOR, OTHER_LIQUOR, "일본 청주 (사케)"),
-    GRAIN_WINE(ItemCategory.LIQUOR, OTHER_LIQUOR, "곡물 발효주 (약주·한국식 청주·황주)"),
+    SAKE(ItemCategory.LIQUOR, OTHER_LIQUOR, "청주 (사케·한국식 청주)"),
+    GRAIN_WINE(ItemCategory.LIQUOR, OTHER_LIQUOR, "곡물 발효주 (약주·황주)"),
     TAKJU(ItemCategory.LIQUOR, OTHER_LIQUOR, "탁주 (막걸리)"),
 
     // 담배
