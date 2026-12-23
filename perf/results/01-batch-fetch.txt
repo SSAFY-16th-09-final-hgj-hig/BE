@@ -1,0 +1,74 @@
+
+
+  █ THRESHOLDS 
+
+    http_req_duration{name:allowance}
+    ✓ 'p(95)<5000' p(95)=61.11ms
+
+    http_req_duration{name:exchange-rate}
+    ✓ 'p(95)<5000' p(95)=50.77ms
+
+    http_req_duration{name:items}
+    ✓ 'p(95)<5000' p(95)=50.94ms
+
+    http_req_duration{name:receipts}
+    ✓ 'p(95)<5000' p(95)=50.12ms
+
+    http_req_duration{name:tax-estimate}
+    ✓ 'p(95)<5000' p(95)=61.65ms
+
+    http_req_duration{name:tax-split}
+    ✓ 'p(95)<5000' p(95)=62.08ms
+
+    http_req_duration{name:trip}
+    ✓ 'p(95)<5000' p(95)=50.62ms
+
+    http_req_duration{name:trips}
+    ✓ 'p(95)<5000' p(95)=54.55ms
+
+    http_req_failed
+    ✓ 'rate<0.01' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 165018  1373.268828/s
+    checks_succeeded...: 100.00% 165018 out of 165018
+    checks_failed......: 0.00%   0 out of 165018
+
+    ✓ login 200
+    ✓ trips 200
+    ✓ trip 200
+    ✓ items 200
+    ✓ allowance 200
+    ✓ tax-estimate 200
+    ✓ tax-split 200
+    ✓ receipts 200
+    ✓ exchange-rate 200
+
+    HTTP
+    http_req_duration..............: avg=36.33ms  p(50)=34.88ms  p(95)=56.93ms  p(99)=75.47ms  max=501.04ms
+      { expected_response:true }...: avg=36.33ms  p(50)=34.88ms  p(95)=56.93ms  p(99)=75.47ms  max=501.04ms
+      { name:allowance }...........: avg=41.92ms  p(50)=40.85ms  p(95)=61.11ms  p(99)=79.59ms  max=282.42ms
+      { name:exchange-rate }.......: avg=32.46ms  p(50)=31.02ms  p(95)=50.77ms  p(99)=67.91ms  max=242.8ms 
+      { name:items }...............: avg=32.4ms   p(50)=31.51ms  p(95)=50.94ms  p(99)=67.47ms  max=266.35ms
+      { name:receipts }............: avg=31.56ms  p(50)=30.79ms  p(95)=50.12ms  p(99)=66.88ms  max=314.91ms
+      { name:tax-estimate }........: avg=41.89ms  p(50)=40.78ms  p(95)=61.65ms  p(99)=80.67ms  max=288.51ms
+      { name:tax-split }...........: avg=42.45ms  p(50)=41.23ms  p(95)=62.08ms  p(99)=82.58ms  max=286.35ms
+      { name:trip }................: avg=31.9ms   p(50)=31.14ms  p(95)=50.62ms  p(99)=67.53ms  max=270.45ms
+      { name:trips }...............: avg=35.54ms  p(50)=34.25ms  p(95)=54.55ms  p(99)=73.68ms  max=344.06ms
+    http_req_failed................: 0.00%  0 out of 165018
+    http_reqs......................: 165018 1373.268828/s
+
+    EXECUTION
+    iteration_duration.............: avg=291.22ms p(50)=285.04ms p(95)=354.58ms p(99)=447.49ms max=919.53ms
+    iterations.....................: 20621  171.606591/s
+    vus............................: 50     min=50          max=50
+    vus_max........................: 50     min=50          max=50
+
+    NETWORK
+    data_received..................: 1.1 GB 8.9 MB/s
+    data_sent......................: 49 MB  408 kB/s
+
+
+
