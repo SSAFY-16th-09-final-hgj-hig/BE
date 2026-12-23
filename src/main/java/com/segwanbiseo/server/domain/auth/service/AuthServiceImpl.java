@@ -12,14 +12,19 @@ import com.segwanbiseo.server.global.security.jwt.JwtProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.UUID;
 
+/**
+ * 비밀번호 확인(BCrypt)은 일부러 느린 계산이라, 로그인·가입·탈퇴 철회는 클래스에 트랜잭션을 걸지 않는다.
+ * BCrypt 는 트랜잭션 밖에서 하고 DB 쓰기만 짧은 트랜잭션으로 묶어, 계산하는 동안 DB 커넥션을 잡고 있지 않게 한다.
+ */
 @Service
-@Transactional(readOnly = true)
 public class AuthServiceImpl implements AuthService {
 
     private static final int MIN_NICKNAME_LENGTH = 2;
@@ -31,58 +36,64 @@ public class AuthServiceImpl implements AuthService {
     private final JwtProvider jwtProvider;
     private final RefreshTokenService refreshTokenService;
     private final String dummyPasswordHash;  // 더미 해시로 타이밍 공격 방어
+    private final TransactionTemplate transaction;  // BCrypt 를 뺀 DB 쓰기만 묶는다
 
     public AuthServiceImpl(
         MemberRepository memberRepository,
         PasswordEncoder passwordEncoder,
         JwtProvider jwtProvider,
-        RefreshTokenService refreshTokenService
+        RefreshTokenService refreshTokenService,
+        PlatformTransactionManager transactionManager
     ) {
         this.memberRepository = memberRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtProvider = jwtProvider;
         this.refreshTokenService = refreshTokenService;
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());  // 더미 해시 계산을 위해 생성자 직접 구현
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public EmailAvailabilityResponse checkEmailAvailability(String email) {
         boolean exists = memberRepository.existsByEmail(normalizeEmail(email));
 
         return new EmailAvailabilityResponse(!exists);
     }
 
-    @Override
-    @Transactional  // 회원, Refresh Token 저장
+    @Override  // 트랜잭션은 회원·토큰 저장에만 건다 (BCrypt 계산 중 커넥션 점유 방지)
     public AuthTokens signup(SignupRequest request) {
         String email = normalizeEmail(request.email());
 
-        if (memberRepository.existsByEmail(email)) {  // 1차 검사: 일반적인 중복 409
+        if (memberRepository.existsByEmail(email)) {  // 1차 검사: 일반적인 중복 409 (BCrypt 전에 걸러 계산 낭비 방지)
             throw new GeneralException(AuthErrorCode.DUPLICATED_EMAIL);
         }
 
-        Member member = Member.builder()
-            .email(email)
-            .passwordHash(passwordEncoder.encode(request.password()))  // 평문 저장 방지
-            .nickname(request.nickname())
-            .authProvider(AuthProvider.LOCAL)
-            .residenceCountry(request.residenceCountry())
-            .preferredCurrency(request.preferredCurrency())
-            .build();
+        String passwordHash = passwordEncoder.encode(request.password());  // 평문 저장 방지. 트랜잭션 밖에서 계산
 
-        try {
-            memberRepository.saveAndFlush(member);  // 2차 검사: 동시 가입은 DB 유니크 제약이 방지
-        }
-        catch (DataIntegrityViolationException e) {
-            throw new GeneralException(AuthErrorCode.DUPLICATED_EMAIL);
-        }
+        return transaction.execute(status -> {
+            Member member = Member.builder()
+                .email(email)
+                .passwordHash(passwordHash)
+                .nickname(request.nickname())
+                .authProvider(AuthProvider.LOCAL)
+                .residenceCountry(request.residenceCountry())
+                .preferredCurrency(request.preferredCurrency())
+                .build();
 
-        // 가입 후 바로 로그인 처리
-        return issueTokens(member);
+            try {
+                memberRepository.saveAndFlush(member);  // 2차 검사: 동시 가입은 DB 유니크 제약이 방지
+            }
+            catch (DataIntegrityViolationException e) {
+                throw new GeneralException(AuthErrorCode.DUPLICATED_EMAIL);
+            }
+
+            // 가입 후 바로 로그인 처리 (회원과 토큰을 함께 저장)
+            return issueTokens(member);
+        });
     }
 
-    @Override
-    @Transactional  // Refresh Token 저장
+    @Override  // 회원 조회와 토큰 저장이 각각 짧은 트랜잭션으로 돈다. BCrypt 는 그 사이에 트랜잭션 없이 계산
     public AuthTokens login(LoginRequest request) {
         Member member = findByCredentials(request);
 
@@ -93,10 +104,12 @@ public class AuthServiceImpl implements AuthService {
         return issueTokens(member);
     }
 
-    @Override
-    @Transactional  // 회원 상태 복구, Refresh Token 저장
+    @Override  // 본인 확인(BCrypt)은 트랜잭션 밖, 회원 상태 복구와 토큰 저장만 함께 묶는다
     public AuthTokens cancelWithdrawal(LoginRequest request) {
-        return restore(findByCredentials(request));
+        Long memberId = findByCredentials(request).getId();
+
+        return transaction.execute(status -> restore(memberRepository.findById(memberId)
+            .orElseThrow(() -> new GeneralException(AuthErrorCode.INVALID_CREDENTIALS))));
     }
 
     @Override

@@ -8,6 +8,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -19,7 +20,11 @@ import lombok.NoArgsConstructor;
 
 @Getter
 @Entity
-@Table(name = "refresh_token")
+// 만료 토큰 정리 작업이 만료 시각 범위만 읽도록 (없으면 정리할 때마다 전체를 읽고 모든 행을 잠근다)
+@Table(
+    name = "refresh_token",
+    indexes = @Index(name = "idx_refresh_token_expires_at", columnList = "expires_at")
+)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class RefreshToken extends BaseCreatedTimeEntity {
 

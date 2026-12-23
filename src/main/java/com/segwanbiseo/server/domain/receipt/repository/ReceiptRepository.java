@@ -8,12 +8,23 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 public interface ReceiptRepository extends JpaRepository<Receipt, Long> {
 
     List<Receipt> findAllByTripIdAndDeletedAtIsNullOrderByIdDesc(Long tripId);
+
+    // 여행 삭제 시 하위 영수증을 한 번에 soft delete
+    // 같은 트랜잭션에 남은 옛 엔티티를 읽지 않도록 실행 후 영속성 컨텍스트를 비운다
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update Receipt r
+        set r.deletedAt = :now, r.updatedAt = :now
+        where r.trip.id = :tripId and r.deletedAt is null
+        """)
+    int softDeleteAllByTripId(@Param("tripId") Long tripId, @Param("now") LocalDateTime now);
 
     // 소유권 검증 (영수증 -> 여행 -> 회원이 일치하는 영수증
     Optional<Receipt> findByIdAndTripMemberIdAndDeletedAtIsNull(Long id, Long memberId);
