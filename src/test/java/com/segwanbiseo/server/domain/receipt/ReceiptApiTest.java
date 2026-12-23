@@ -15,6 +15,8 @@ import com.jayway.jsonpath.JsonPath;
 import com.segwanbiseo.server.domain.member.entity.AuthProvider;
 import com.segwanbiseo.server.domain.member.entity.Member;
 import com.segwanbiseo.server.domain.item.entity.ItemCategory;
+import com.segwanbiseo.server.domain.item.entity.PurchaseItem;
+import com.segwanbiseo.server.domain.item.repository.PurchaseItemRepository;
 import com.segwanbiseo.server.domain.receipt.entity.Receipt;
 import com.segwanbiseo.server.domain.receipt.entity.ReceiptDraftItem;
 import com.segwanbiseo.server.domain.receipt.entity.ReceiptStatus;
@@ -23,6 +25,7 @@ import com.segwanbiseo.server.domain.trip.entity.Trip;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +36,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 @ActiveProfiles("test")
@@ -45,6 +49,11 @@ class ReceiptApiTest {
     private static final String IMAGE_URL = "/api/v1/receipts/{receiptId}/image";
     private static final String RECEIPT_URL = "/api/v1/receipts/{receiptId}";
     private static final String IMG_ACCEPT = "image/avif,image/webp,image/*,*/*;q=0.8";  // <img> 태그가 보내는 Accept
+    private static final String WHISKY = """
+        {"recipientName":"엄마","itemName":"위스키","category":"LIQUOR","currency":"JPY","unitPrice":15000,
+         "volumeMl":700,"purchaseChannel":"DUTY_FREE"}""";
+    private static final String SNACK = """
+        {"itemName":"과자","category":"GENERAL","currency":"JPY","unitPrice":300,"purchaseChannel":"LOCAL"}""";
     private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 1, 2, 3};
 
     @Autowired
@@ -52,6 +61,9 @@ class ReceiptApiTest {
 
     @Autowired
     private EntityManager em;
+
+    @Autowired
+    private PurchaseItemRepository purchaseItemRepository;
 
     @Autowired
     private ReceiptImageStorage receiptImageStorage;
@@ -224,6 +236,61 @@ class ReceiptApiTest {
     }
 
     @Test
+    void 검수한_품목을_한_번에_등록하고_영수증과_연결한다() throws Exception {
+        Long receiptId = readyReceipt();
+
+        confirm(receiptId, WHISKY, SNACK)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.result.length()").value(2))
+            .andExpect(jsonPath("$.result[0].itemId").isNumber());
+
+        List<PurchaseItem> items = purchaseItemRepository.findAllByTripIdAndDeletedAtIsNull(myTrip.getId());
+        assertThat(items).extracting(PurchaseItem::getItemName).containsExactlyInAnyOrder("위스키", "과자");
+        assertThat(items).allSatisfy(item -> assertThat(item.getReceipt().getId()).isEqualTo(receiptId));
+        assertThat(items).extracting(item -> item.getRecipient().getName()).containsExactlyInAnyOrder("엄마", "본인");
+        assertThat(em.find(Receipt.class, receiptId).getStatus()).isEqualTo(ReceiptStatus.CONFIRMED);
+    }
+
+    @Test
+    void 이미_확정한_영수증은_다시_확정할_수_없다() throws Exception {
+        Long receiptId = readyReceipt();
+        confirm(receiptId, SNACK).andExpect(status().isOk());
+
+        confirm(receiptId, SNACK)
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("RECEIPT_409_4"));
+
+        assertThat(purchaseItemRepository.findAllByTripIdAndDeletedAtIsNull(myTrip.getId())).hasSize(1);
+    }
+
+    @Test
+    void 인식이_끝나지_않았거나_내_영수증이_아니면_확정할_수_없다() throws Exception {
+        confirm(upload("a.jpg", "image/jpeg"), SNACK)
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("RECEIPT_409_3"));
+
+        mockMvc.perform(post(RECEIPT_URL + "/confirm", readyReceipt()).with(loginAs(other))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"items\":[" + SNACK + "]}"))
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("RECEIPT_404"));
+    }
+
+    @Test
+    void 품목이_없거나_잘못된_품목이_있으면_확정하지_않는다() throws Exception {
+        Long receiptId = readyReceipt();
+
+        confirm(receiptId).andExpect(status().isBadRequest());
+        confirm(receiptId, "null").andExpect(status().isBadRequest());
+        confirm(receiptId, SNACK.replace("300", "-1")).andExpect(status().isBadRequest());
+        confirm(receiptId, SNACK, WHISKY.replace("700", "null"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("ITEM_400"));
+
+        assertThat(purchaseItemRepository.findAllByTripIdAndDeletedAtIsNull(myTrip.getId())).isEmpty();
+        assertThat(em.find(Receipt.class, receiptId).getStatus()).isEqualTo(ReceiptStatus.READY);
+    }
+
+    @Test
     void 원본_이미지를_판별한_형식으로_반환한다() throws Exception {
         Long receiptId = upload("a.png", "text/html");
 
@@ -310,6 +377,20 @@ class ReceiptApiTest {
 
     private MockMultipartFile jpeg(String filename, String contentType) {
         return new MockMultipartFile("image", filename, contentType, JPEG);
+    }
+
+    private Long readyReceipt() throws Exception {
+        Long receiptId = upload("a.jpg", "image/jpeg");
+        Receipt receipt = em.find(Receipt.class, receiptId);
+        receipt.startParsing();
+        receipt.completeParsing("돈키호테", LocalDate.of(2026, 12, 25), "JPY");
+        return receiptId;
+    }
+
+    private ResultActions confirm(Long receiptId, String... items) throws Exception {
+        return mockMvc.perform(post(RECEIPT_URL + "/confirm", receiptId).with(loginAs(me))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"items\":[" + String.join(",", items) + "]}"));
     }
 
     private void saveDraftItem(Receipt receipt, String itemName, ItemCategory category, BigDecimal unitPrice,
