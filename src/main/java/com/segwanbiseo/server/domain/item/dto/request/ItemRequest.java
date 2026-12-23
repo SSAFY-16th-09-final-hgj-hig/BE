@@ -5,6 +5,7 @@ import com.segwanbiseo.server.domain.item.entity.ItemCategory;
 import com.segwanbiseo.server.domain.item.entity.ItemSubcategory;
 import com.segwanbiseo.server.domain.item.entity.PurchaseChannel;
 import com.segwanbiseo.server.domain.item.entity.TaxClass;
+import com.segwanbiseo.server.domain.recipient.entity.Recipient;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -23,8 +24,13 @@ import java.time.LocalDate;
  */
 public record ItemRequest(
 
-    @Schema(description = "수취자 id (생략하면 본인)", example = "2")
+    @Schema(description = "수취자 id. 목록에서 고를 때 쓴다. recipientName 과 함께 보낼 수 없고, 둘 다 생략하면 본인", example = "2")
     Long recipientId,
+
+    @Schema(description = "직접 입력한 수취자 이름이나 관계. 같은 이름의 수취자가 있으면 연결하고, 없으면 새로 추가한다",
+        example = "회사 김대리님")
+    @Size(max = Recipient.NAME_MAX_LENGTH, message = "수취자 이름은 30자 이하여야 합니다.")
+    String recipientName,
 
     @Schema(description = "품목명", example = "조니워커 블루")
     @NotBlank(message = "품목명은 필수입니다.")
@@ -95,6 +101,13 @@ public record ItemRequest(
     @Size(max = 255, message = "메모는 255자 이하여야 합니다.")
     String memo
 ) {
+
+    /**
+     * 공백뿐인 이름은 입력하지 않은 것으로 본다
+     */
+    public boolean hasRecipientName() {
+        return recipientName != null && !recipientName.isBlank();
+    }
 
     public int quantityOrDefault() {
         return quantity == null ? 1 : quantity;

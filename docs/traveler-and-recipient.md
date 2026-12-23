@@ -7,9 +7,9 @@
 |---|---|---|
 | 누구인가 | 세관을 통과하는 사람 | 품목을 선물받거나 쓰는 사람 |
 | 개수 | 여행 1건당 1명 | 회원당 여러 명, 품목마다 1명 |
-| 기본값 | 회원 본인 (`travelerName` 이 비어 있음) | 회원 본인 (`recipientId` 생략) |
+| 기본값 | 회원 본인 (`travelerName` 이 비어 있음) | 회원 본인 (`recipientId`·`recipientName` 생략) |
 | 쓰이는 곳 | 면세 한도·조건 판정 (나이, 거주국, 입국 국가, 체류 시간, 이동 수단) | 수취자별 세액 분배·표시 |
-| API | `GET/PUT /api/v1/trips/{tripId}/traveler` | `/api/v1/recipients`, 품목의 `recipientId` |
+| API | `GET/PUT /api/v1/trips/{tripId}/traveler` | `/api/v1/recipients`, 품목의 `recipientId`(목록에서 선택) 또는 `recipientName`(직접 입력, 없으면 자동 추가) |
 
 ## 예시
 
